@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>K5 V2 editor</title>
+<style>
+:root{
+  --bg:#0f1115;--panel:#171a21;--panel2:#1e222b;--line:#2a2f3a;--text:#e6e8ee;--muted:#8b93a3;
+  --accent:#5b8cff;--good:#3ecf7a;--warn:#f5b142;--bad:#ff5c5c;--u:46px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;padding:18px;min-height:100vh}
+h1{font-size:17px;font-weight:600}
+h2{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:10px}
+button{font:inherit;cursor:pointer;border-radius:7px;border:1px solid var(--line);background:var(--panel2);color:var(--text);padding:7px 12px;transition:background .12s,border-color .12s}
+button:hover:not(:disabled){border-color:#3b4250;background:#252a35}
+button:disabled{opacity:.45;cursor:default}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.primary:hover:not(:disabled){background:#4a7bf0}
+button.on{background:#24304a;border-color:var(--accent);color:#cfdcff}
+button.small{padding:4px 9px;font-size:12.5px}
+input,select{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:6px 8px}
+input[type=color]{width:44px;height:34px;padding:2px;cursor:pointer}
+input[type=range]{accent-color:var(--accent);padding:0;border:0;background:none}
+input[type=number]{width:80px}
+.bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.spacer{flex:1}
+.status{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:7px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.status.ok .dot{background:var(--good)} .status.err .dot{background:var(--bad)}
+.badge{font-size:12px;padding:3px 8px;border-radius:99px;background:#3a2f12;color:var(--warn);display:none}
+.badge.show{display:inline-block}
+.notice{margin-top:12px;padding:10px 12px;border-radius:8px;background:#1d2433;border:1px solid #2c3a57;color:#c7d5f5;display:none;align-items:center;gap:12px}
+.notice.show{display:flex}
+.notice.err{background:#2c1a1a;border-color:#5a2a2a;color:#f3c4c4}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px;margin-top:14px}
+@media (max-width:1300px){.layout{grid-template-columns:1fr}}
+.kbwrap{overflow-x:auto;padding:4px 2px 6px}
+.kb{position:relative;user-select:none;touch-action:none}
+.key{position:absolute;border-radius:7px;display:flex;align-items:flex-end;justify-content:flex-start;padding:4px 6px;font-size:11px;font-weight:600;cursor:crosshair;
+  box-shadow:inset 0 -3px 0 rgba(0,0,0,.28),0 0 0 1px rgba(255,255,255,.06);transition:box-shadow .08s}
+.key.sel{box-shadow:inset 0 -3px 0 rgba(0,0,0,.28),0 0 0 2px #fff,0 0 0 4px var(--accent)}
+.key .glow{position:absolute;inset:-6px;border-radius:12px;filter:blur(10px);opacity:.35;z-index:-1}
+.tools{display:flex;gap:6px;flex-wrap:wrap}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.swatches{display:grid;grid-template-columns:repeat(10,22px);gap:5px;margin:8px 0 4px}
+.sw{aspect-ratio:1;border-radius:5px;cursor:pointer;border:1px solid rgba(255,255,255,.12)}
+.sw:hover{transform:scale(1.08)}
+.section+.section{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.hint{font-size:12px;color:var(--muted)}
+.macro{background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:10px;margin-bottom:8px}
+.macro .head{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.macro .name{font-weight:600}
+.macro .mode{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:99px;padding:1px 7px}
+.macro .params{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.macro label{font-size:11.5px;color:var(--muted);display:flex;flex-direction:column;gap:3px}
+.macro label input{width:100%}
+.state{margin-left:auto}
+.state.running{background:#173524;border-color:var(--good);color:#a6f0c4}
+.foot{margin-top:14px;font-size:12px;color:var(--muted)}
+.tabs{display:flex;background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:3px;gap:3px}
+.tabs button{border:0;background:none;padding:6px 14px;border-radius:6px}
+.tabs button.on{background:var(--accent);color:#fff}
+.kb.keys .key{background:#262b36!important;color:#e6e8ee!important;cursor:pointer;font-size:10.5px;line-height:1.1;align-items:center;justify-content:center;text-align:center;padding:3px;word-break:break-word}
+.kb.keys .key .glow{display:none}
+.kb.keys .key.changed{color:#9fc0ff!important}
+.kb.keys .key.trans{color:#5d6577!important}
+.kb.keys .key .bar{position:absolute;left:5px;right:5px;bottom:3px;height:3px;border-radius:2px;opacity:.85}
+.key .bar{display:none}
+.kb.keys .key .bar{display:block}
+.kclist{display:flex;flex-wrap:wrap;gap:5px;max-height:330px;overflow:auto;margin:10px 0;padding-right:2px}
+.kclist button{padding:5px 8px;font-size:12px}
+.kclist button.cur{border-color:var(--accent);background:#24304a}
+.keyinfo{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:9px 10px;margin-bottom:10px}
+.keyinfo b{color:#fff}
+input[type=search]{width:100%}
+.look{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:12px;color:var(--muted)}
+.look input[type=color]{width:34px;height:26px}
+.look select{padding:3px 6px;font-size:12px}
+kbd{font:11px ui-monospace,monospace;background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:1px 5px}
+</style>
+</head>
+<body>
+
+<div class="bar">
+  <h1>K5 V2 editor</h1>
+  <span class="status" id="status"><span class="dot"></span><span id="statusText">Not connected</span></span>
+  <span class="badge" id="dirty">Unsaved changes</span>
+  <span class="spacer"></span>
+  <button id="btnConnect" class="primary">Connect keyboard</button>
+  <button id="btnRevert" disabled title="Reload colours and settings from the keyboard">Revert</button>
+  <button id="btnSave" class="primary" disabled>Save to keyboard</button>
+</div>
+
+<div class="notice" id="notice"><span id="noticeText"></span><span class="spacer"></span><button class="small" id="noticeBtn" style="display:none"></button></div>
+
+<div class="layout">
+  <div class="panel">
+    <div class="bar" style="margin-bottom:12px">
+      <div class="tabs" id="tabs">
+        <button data-mode="light" class="on">Lighting</button>
+        <button data-mode="keys">Keymap</button>
+      </div>
+      <div class="tools" id="layerTabs" style="display:none"></div>
+      <div class="tools" id="tools">
+        <button data-tool="paint" class="on" title="Click or drag over keys to paint (P)">Paint</button>
+        <button data-tool="select" title="Click or drag to select keys, then use the selection actions (S)">Select</button>
+        <button data-tool="pick" title="Click a key to copy its colour (I)">Eyedropper</button>
+      </div>
+      <span class="spacer"></span>
+      <span class="hint" id="selInfo">0 selected</span>
+    </div>
+    <div class="kbwrap"><div class="kb" id="kb"></div></div>
+    <div class="section" id="groupsSection">
+      <h2>Select groups</h2>
+      <div class="tools" id="groups"></div>
+    </div>
+  </div>
+
+  <div>
+    <div class="panel" id="keyPanel" style="display:none">
+      <h2>Key binding</h2>
+      <div class="keyinfo" id="keyInfo">Click a key on the keyboard to change what it does.</div>
+      <input type="search" id="kcSearch" placeholder="Search: space, f13, volume, macro, mouse…">
+      <div class="tools" id="kcCats" style="margin-top:10px"></div>
+      <div class="row" style="margin:10px 0 0;font-size:12px;color:var(--muted)" id="modRow">Hold with:
+        <label><input type="checkbox" data-mod="1" style="width:auto"> Ctrl</label>
+        <label><input type="checkbox" data-mod="2" style="width:auto"> Shift</label>
+        <label><input type="checkbox" data-mod="4" style="width:auto"> Alt</label>
+        <label><input type="checkbox" data-mod="8" style="width:auto"> Win</label>
+      </div>
+      <div class="kclist" id="kcList"></div>
+      <div class="row">
+        <input id="kcHex" placeholder="0x0000" style="width:96px" spellcheck="false">
+        <button class="small" id="kcHexBtn">Set keycode</button>
+      </div>
+      <p class="hint">Changes save to the keyboard as you make them. On Fn layers, ▽ means
+        "use the base layer's key". Fn + Esc is the flashing key, so keep it somewhere.</p>
+      <div class="row" style="margin-top:10px"><button class="small" id="btnResetKeymap">Reset all keys to default</button></div>
+    </div>
+    <div class="panel" id="lightPanel">
+      <div class="section">
+        <h2>Colour</h2>
+        <div class="row">
+          <input type="color" id="color" value="#5b8cff">
+          <input type="text" id="hex" value="#5b8cff" style="width:100px" spellcheck="false">
+          <div class="swatch-current"></div>
+        </div>
+        <div class="swatches" id="swatches"></div>
+        <div class="row" style="margin-top:8px">
+          <button class="small" id="btnApplySel">Apply to selection</button>
+          <button class="small" id="btnFillAll">Fill all keys</button>
+          <button class="small" id="btnOff">Selection off</button>
+        </div>
+      </div>
+      <div class="section">
+        <h2>Gradient</h2>
+        <div class="row">
+          <input type="color" id="gradA" value="#ff2e88">
+          <input type="color" id="gradB" value="#2ee6ff">
+          <select id="gradDir">
+            <option value="h">Left to right</option>
+            <option value="v">Top to bottom</option>
+            <option value="d">Diagonal</option>
+            <option value="rainbow">Rainbow (ignores colours)</option>
+          </select>
+        </div>
+        <button class="small" id="btnGrad">Apply to selection (or all)</button>
+      </div>
+      <div class="section">
+        <h2>Brightness</h2>
+        <div class="row">
+          <input type="range" id="bright" min="0" max="255" value="255" style="flex:1" disabled>
+          <span class="hint" id="brightVal">–</span>
+        </div>
+        <p class="hint">Same as Fn + W / S on the keyboard.</p>
+        <label class="row" style="margin:10px 0 4px;cursor:pointer">
+          <input type="checkbox" id="vivid" checked disabled style="width:auto">
+          <span>Vivid colours (match the screen)</span>
+        </label>
+        <p class="hint">Gamma-corrects the LEDs. With it off, colours look washed out.</p>
+      </div>
+      <div class="section">
+        <h2>Profiles</h2>
+        <div class="row">
+          <button class="small" id="btnExport">Export file</button>
+          <button class="small" id="btnImport">Import file</button>
+          <input type="file" id="fileIn" accept=".json" hidden>
+        </div>
+        <p class="hint">For backups, or to share a layout. The file has colours and macro settings, but no key bindings.</p>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-top:14px">
+      <h2>Macros</h2>
+      <div id="macros"><p class="hint">Connect the keyboard to see its macros.</p></div>
+      <p class="hint">Changes apply straight away. Click Save to keyboard or they're gone when you unplug.
+        The "on" colour shows on the macro's key while it runs.</p>
+    </div>
+  </div>
+</div>
+
+<p class="foot">Needs Chrome or Edge (WebHID). Shortcuts: <kbd>P</kbd> paint, <kbd>S</kbd> select, <kbd>I</kbd> eyedropper, <kbd>Ctrl</kbd>+<kbd>A</kbd> select all, <kbd>Esc</kbd> clear selection, <kbd>Ctrl</kbd>+<kbd>S</kbd> save. If it won't connect, close VIA and OpenRGB.</p>
+
+<script id="k5-keycodes">
+window.QMK_KEYCODES = {"QK_BASIC":0,"QK_BASIC_MAX":255,"QK_MODS":256,"QK_MODS_MAX":8191,"QK_MOD_TAP":8192,"QK_MOD_TAP_MAX":16383,"QK_LAYER_TAP":16384,"QK_LAYER_TAP_MAX":20479,"QK_LAYER_MOD":20480,"QK_LAYER_MOD_MAX":20991,"QK_TO":20992,"QK_TO_MAX":21023,"QK_MOMENTARY":21024,"QK_MOMENTARY_MAX":21055,"QK_DEF_LAYER":21056,"QK_DEF_LAYER_MAX":21087,"QK_TOGGLE_LAYER":21088,"QK_TOGGLE_LAYER_MAX":21119,"QK_ONE_SHOT_LAYER":21120,"QK_ONE_SHOT_LAYER_MAX":21151,"QK_ONE_SHOT_MOD":21152,"QK_ONE_SHOT_MOD_MAX":21183,"QK_LAYER_TAP_TOGGLE":21184,"QK_LAYER_TAP_TOGGLE_MAX":21215,"QK_PERSISTENT_DEF_LAYER":21216,"QK_PERSISTENT_DEF_LAYER_MAX":21247,"QK_SWAP_HANDS":22016,"QK_SWAP_HANDS_MAX":22271,"QK_TAP_DANCE":22272,"QK_TAP_DANCE_MAX":22527,"QK_MAGIC":28672,"QK_MAGIC_MAX":28927,"QK_MIDI":28928,"QK_MIDI_MAX":29183,"QK_SEQUENCER":29184,"QK_SEQUENCER_MAX":29695,"QK_JOYSTICK":29696,"QK_JOYSTICK_MAX":29759,"QK_PROGRAMMABLE_BUTTON":29760,"QK_PROGRAMMABLE_BUTTON_MAX":29823,"QK_AUDIO":29824,"QK_AUDIO_MAX":29887,"QK_STENO":29888,"QK_STENO_MAX":29951,"QK_MACRO":30464,"QK_MACRO_MAX":30591,"QK_CONNECTION":30592,"QK_CONNECTION_MAX":30655,"QK_COMMUNITY_MODULE":30656,"QK_COMMUNITY_MODULE_MAX":30719,"QK_LIGHTING":30720,"QK_LIGHTING_MAX":30975,"QK_QUANTUM":31744,"QK_QUANTUM_MAX":32255,"QK_KB":32256,"QK_KB_MAX":32319,"QK_USER":32320,"QK_USER_MAX":32767,"QK_UNICODEMAP":32768,"QK_UNICODEMAP_MAX":49151,"QK_UNICODE":32768,"QK_UNICODE_MAX":65535,"QK_UNICODEMAP_PAIR":49152,"QK_UNICODEMAP_PAIR_MAX":65535,"KC_NO":0,"KC_TRANSPARENT":1,"KC_A":4,"KC_B":5,"KC_C":6,"KC_D":7,"KC_E":8,"KC_F":9,"KC_G":10,"KC_H":11,"KC_I":12,"KC_J":13,"KC_K":14,"KC_L":15,"KC_M":16,"KC_N":17,"KC_O":18,"KC_P":19,"KC_Q":20,"KC_R":21,"KC_S":22,"KC_T":23,"KC_U":24,"KC_V":25,"KC_W":26,"KC_X":27,"KC_Y":28,"KC_Z":29,"KC_1":30,"KC_2":31,"KC_3":32,"KC_4":33,"KC_5":34,"KC_6":35,"KC_7":36,"KC_8":37,"KC_9":38,"KC_0":39,"KC_ENTER":40,"KC_ESCAPE":41,"KC_BACKSPACE":42,"KC_TAB":43,"KC_SPACE":44,"KC_MINUS":45,"KC_EQUAL":46,"KC_LEFT_BRACKET":47,"KC_RIGHT_BRACKET":48,"KC_BACKSLASH":49,"KC_NONUS_HASH":50,"KC_SEMICOLON":51,"KC_QUOTE":52,"KC_GRAVE":53,"KC_COMMA":54,"KC_DOT":55,"KC_SLASH":56,"KC_CAPS_LOCK":57,"KC_F1":58,"KC_F2":59,"KC_F3":60,"KC_F4":61,"KC_F5":62,"KC_F6":63,"KC_F7":64,"KC_F8":65,"KC_F9":66,"KC_F10":67,"KC_F11":68,"KC_F12":69,"KC_PRINT_SCREEN":70,"KC_SCROLL_LOCK":71,"KC_PAUSE":72,"KC_INSERT":73,"KC_HOME":74,"KC_PAGE_UP":75,"KC_DELETE":76,"KC_END":77,"KC_PAGE_DOWN":78,"KC_RIGHT":79,"KC_LEFT":80,"KC_DOWN":81,"KC_UP":82,"KC_NUM_LOCK":83,"KC_KP_SLASH":84,"KC_KP_ASTERISK":85,"KC_KP_MINUS":86,"KC_KP_PLUS":87,"KC_KP_ENTER":88,"KC_KP_1":89,"KC_KP_2":90,"KC_KP_3":91,"KC_KP_4":92,"KC_KP_5":93,"KC_KP_6":94,"KC_KP_7":95,"KC_KP_8":96,"KC_KP_9":97,"KC_KP_0":98,"KC_KP_DOT":99,"KC_NONUS_BACKSLASH":100,"KC_APPLICATION":101,"KC_KB_POWER":102,"KC_KP_EQUAL":103,"KC_F13":104,"KC_F14":105,"KC_F15":106,"KC_F16":107,"KC_F17":108,"KC_F18":109,"KC_F19":110,"KC_F20":111,"KC_F21":112,"KC_F22":113,"KC_F23":114,"KC_F24":115,"KC_EXECUTE":116,"KC_HELP":117,"KC_MENU":118,"KC_SELECT":119,"KC_STOP":120,"KC_AGAIN":121,"KC_UNDO":122,"KC_CUT":123,"KC_COPY":124,"KC_PASTE":125,"KC_FIND":126,"KC_KB_MUTE":127,"KC_KB_VOLUME_UP":128,"KC_KB_VOLUME_DOWN":129,"KC_LOCKING_CAPS_LOCK":130,"KC_LOCKING_NUM_LOCK":131,"KC_LOCKING_SCROLL_LOCK":132,"KC_KP_COMMA":133,"KC_KP_EQUAL_AS400":134,"KC_INTERNATIONAL_1":135,"KC_INTERNATIONAL_2":136,"KC_INTERNATIONAL_3":137,"KC_INTERNATIONAL_4":138,"KC_INTERNATIONAL_5":139,"KC_INTERNATIONAL_6":140,"KC_INTERNATIONAL_7":141,"KC_INTERNATIONAL_8":142,"KC_INTERNATIONAL_9":143,"KC_LANGUAGE_1":144,"KC_LANGUAGE_2":145,"KC_LANGUAGE_3":146,"KC_LANGUAGE_4":147,"KC_LANGUAGE_5":148,"KC_LANGUAGE_6":149,"KC_LANGUAGE_7":150,"KC_LANGUAGE_8":151,"KC_LANGUAGE_9":152,"KC_ALTERNATE_ERASE":153,"KC_SYSTEM_REQUEST":154,"KC_CANCEL":155,"KC_CLEAR":156,"KC_PRIOR":157,"KC_RETURN":158,"KC_SEPARATOR":159,"KC_OUT":160,"KC_OPER":161,"KC_CLEAR_AGAIN":162,"KC_CRSEL":163,"KC_EXSEL":164,"KC_SYSTEM_POWER":165,"KC_SYSTEM_SLEEP":166,"KC_SYSTEM_WAKE":167,"KC_AUDIO_MUTE":168,"KC_AUDIO_VOL_UP":169,"KC_AUDIO_VOL_DOWN":170,"KC_MEDIA_NEXT_TRACK":171,"KC_MEDIA_PREV_TRACK":172,"KC_MEDIA_STOP":173,"KC_MEDIA_PLAY_PAUSE":174,"KC_MEDIA_SELECT":175,"KC_MEDIA_EJECT":176,"KC_MAIL":177,"KC_CALCULATOR":178,"KC_MY_COMPUTER":179,"KC_WWW_SEARCH":180,"KC_WWW_HOME":181,"KC_WWW_BACK":182,"KC_WWW_FORWARD":183,"KC_WWW_STOP":184,"KC_WWW_REFRESH":185,"KC_WWW_FAVORITES":186,"KC_MEDIA_FAST_FORWARD":187,"KC_MEDIA_REWIND":188,"KC_BRIGHTNESS_UP":189,"KC_BRIGHTNESS_DOWN":190,"KC_CONTROL_PANEL":191,"KC_ASSISTANT":192,"KC_MISSION_CONTROL":193,"KC_LAUNCHPAD":194,"QK_MOUSE_CURSOR_UP":205,"QK_MOUSE_CURSOR_DOWN":206,"QK_MOUSE_CURSOR_LEFT":207,"QK_MOUSE_CURSOR_RIGHT":208,"QK_MOUSE_BUTTON_1":209,"QK_MOUSE_BUTTON_2":210,"QK_MOUSE_BUTTON_3":211,"QK_MOUSE_BUTTON_4":212,"QK_MOUSE_BUTTON_5":213,"QK_MOUSE_BUTTON_6":214,"QK_MOUSE_BUTTON_7":215,"QK_MOUSE_BUTTON_8":216,"QK_MOUSE_WHEEL_UP":217,"QK_MOUSE_WHEEL_DOWN":218,"QK_MOUSE_WHEEL_LEFT":219,"QK_MOUSE_WHEEL_RIGHT":220,"QK_MOUSE_ACCELERATION_0":221,"QK_MOUSE_ACCELERATION_1":222,"QK_MOUSE_ACCELERATION_2":223,"KC_LEFT_CTRL":224,"KC_LEFT_SHIFT":225,"KC_LEFT_ALT":226,"KC_LEFT_GUI":227,"KC_RIGHT_CTRL":228,"KC_RIGHT_SHIFT":229,"KC_RIGHT_ALT":230,"KC_RIGHT_GUI":231,"QK_SWAP_HANDS_TOGGLE":22256,"QK_SWAP_HANDS_TAP_TOGGLE":22257,"QK_SWAP_HANDS_MOMENTARY_ON":22258,"QK_SWAP_HANDS_MOMENTARY_OFF":22259,"QK_SWAP_HANDS_OFF":22260,"QK_SWAP_HANDS_ON":22261,"QK_SWAP_HANDS_ONE_SHOT":22262,"QK_MAGIC_SWAP_CONTROL_CAPS_LOCK":28672,"QK_MAGIC_UNSWAP_CONTROL_CAPS_LOCK":28673,"QK_MAGIC_TOGGLE_CONTROL_CAPS_LOCK":28674,"QK_MAGIC_CAPS_LOCK_AS_CONTROL_OFF":28675,"QK_MAGIC_CAPS_LOCK_AS_CONTROL_ON":28676,"QK_MAGIC_SWAP_LALT_LGUI":28677,"QK_MAGIC_UNSWAP_LALT_LGUI":28678,"QK_MAGIC_SWAP_RALT_RGUI":28679,"QK_MAGIC_UNSWAP_RALT_RGUI":28680,"QK_MAGIC_GUI_ON":28681,"QK_MAGIC_GUI_OFF":28682,"QK_MAGIC_TOGGLE_GUI":28683,"QK_MAGIC_SWAP_GRAVE_ESC":28684,"QK_MAGIC_UNSWAP_GRAVE_ESC":28685,"QK_MAGIC_SWAP_BACKSLASH_BACKSPACE":28686,"QK_MAGIC_UNSWAP_BACKSLASH_BACKSPACE":28687,"QK_MAGIC_TOGGLE_BACKSLASH_BACKSPACE":28688,"QK_MAGIC_NKRO_ON":28689,"QK_MAGIC_NKRO_OFF":28690,"QK_MAGIC_TOGGLE_NKRO":28691,"QK_MAGIC_SWAP_ALT_GUI":28692,"QK_MAGIC_UNSWAP_ALT_GUI":28693,"QK_MAGIC_TOGGLE_ALT_GUI":28694,"QK_MAGIC_SWAP_LCTL_LGUI":28695,"QK_MAGIC_UNSWAP_LCTL_LGUI":28696,"QK_MAGIC_SWAP_RCTL_RGUI":28697,"QK_MAGIC_UNSWAP_RCTL_RGUI":28698,"QK_MAGIC_SWAP_CTL_GUI":28699,"QK_MAGIC_UNSWAP_CTL_GUI":28700,"QK_MAGIC_TOGGLE_CTL_GUI":28701,"QK_MAGIC_EE_HANDS_LEFT":28702,"QK_MAGIC_EE_HANDS_RIGHT":28703,"QK_MAGIC_SWAP_ESCAPE_CAPS_LOCK":28704,"QK_MAGIC_UNSWAP_ESCAPE_CAPS_LOCK":28705,"QK_MAGIC_TOGGLE_ESCAPE_CAPS_LOCK":28706,"QK_MIDI_ON":28928,"QK_MIDI_OFF":28929,"QK_MIDI_TOGGLE":28930,"QK_MIDI_NOTE_C_0":28931,"QK_MIDI_NOTE_C_SHARP_0":28932,"QK_MIDI_NOTE_D_0":28933,"QK_MIDI_NOTE_D_SHARP_0":28934,"QK_MIDI_NOTE_E_0":28935,"QK_MIDI_NOTE_F_0":28936,"QK_MIDI_NOTE_F_SHARP_0":28937,"QK_MIDI_NOTE_G_0":28938,"QK_MIDI_NOTE_G_SHARP_0":28939,"QK_MIDI_NOTE_A_0":28940,"QK_MIDI_NOTE_A_SHARP_0":28941,"QK_MIDI_NOTE_B_0":28942,"QK_MIDI_NOTE_C_1":28943,"QK_MIDI_NOTE_C_SHARP_1":28944,"QK_MIDI_NOTE_D_1":28945,"QK_MIDI_NOTE_D_SHARP_1":28946,"QK_MIDI_NOTE_E_1":28947,"QK_MIDI_NOTE_F_1":28948,"QK_MIDI_NOTE_F_SHARP_1":28949,"QK_MIDI_NOTE_G_1":28950,"QK_MIDI_NOTE_G_SHARP_1":28951,"QK_MIDI_NOTE_A_1":28952,"QK_MIDI_NOTE_A_SHARP_1":28953,"QK_MIDI_NOTE_B_1":28954,"QK_MIDI_NOTE_C_2":28955,"QK_MIDI_NOTE_C_SHARP_2":28956,"QK_MIDI_NOTE_D_2":28957,"QK_MIDI_NOTE_D_SHARP_2":28958,"QK_MIDI_NOTE_E_2":28959,"QK_MIDI_NOTE_F_2":28960,"QK_MIDI_NOTE_F_SHARP_2":28961,"QK_MIDI_NOTE_G_2":28962,"QK_MIDI_NOTE_G_SHARP_2":28963,"QK_MIDI_NOTE_A_2":28964,"QK_MIDI_NOTE_A_SHARP_2":28965,"QK_MIDI_NOTE_B_2":28966,"QK_MIDI_NOTE_C_3":28967,"QK_MIDI_NOTE_C_SHARP_3":28968,"QK_MIDI_NOTE_D_3":28969,"QK_MIDI_NOTE_D_SHARP_3":28970,"QK_MIDI_NOTE_E_3":28971,"QK_MIDI_NOTE_F_3":28972,"QK_MIDI_NOTE_F_SHARP_3":28973,"QK_MIDI_NOTE_G_3":28974,"QK_MIDI_NOTE_G_SHARP_3":28975,"QK_MIDI_NOTE_A_3":28976,"QK_MIDI_NOTE_A_SHARP_3":28977,"QK_MIDI_NOTE_B_3":28978,"QK_MIDI_NOTE_C_4":28979,"QK_MIDI_NOTE_C_SHARP_4":28980,"QK_MIDI_NOTE_D_4":28981,"QK_MIDI_NOTE_D_SHARP_4":28982,"QK_MIDI_NOTE_E_4":28983,"QK_MIDI_NOTE_F_4":28984,"QK_MIDI_NOTE_F_SHARP_4":28985,"QK_MIDI_NOTE_G_4":28986,"QK_MIDI_NOTE_G_SHARP_4":28987,"QK_MIDI_NOTE_A_4":28988,"QK_MIDI_NOTE_A_SHARP_4":28989,"QK_MIDI_NOTE_B_4":28990,"QK_MIDI_NOTE_C_5":28991,"QK_MIDI_NOTE_C_SHARP_5":28992,"QK_MIDI_NOTE_D_5":28993,"QK_MIDI_NOTE_D_SHARP_5":28994,"QK_MIDI_NOTE_E_5":28995,"QK_MIDI_NOTE_F_5":28996,"QK_MIDI_NOTE_F_SHARP_5":28997,"QK_MIDI_NOTE_G_5":28998,"QK_MIDI_NOTE_G_SHARP_5":28999,"QK_MIDI_NOTE_A_5":29000,"QK_MIDI_NOTE_A_SHARP_5":29001,"QK_MIDI_NOTE_B_5":29002,"QK_MIDI_OCTAVE_N2":29003,"QK_MIDI_OCTAVE_N1":29004,"QK_MIDI_OCTAVE_0":29005,"QK_MIDI_OCTAVE_1":29006,"QK_MIDI_OCTAVE_2":29007,"QK_MIDI_OCTAVE_3":29008,"QK_MIDI_OCTAVE_4":29009,"QK_MIDI_OCTAVE_5":29010,"QK_MIDI_OCTAVE_6":29011,"QK_MIDI_OCTAVE_7":29012,"QK_MIDI_OCTAVE_DOWN":29013,"QK_MIDI_OCTAVE_UP":29014,"QK_MIDI_TRANSPOSE_N6":29015,"QK_MIDI_TRANSPOSE_N5":29016,"QK_MIDI_TRANSPOSE_N4":29017,"QK_MIDI_TRANSPOSE_N3":29018,"QK_MIDI_TRANSPOSE_N2":29019,"QK_MIDI_TRANSPOSE_N1":29020,"QK_MIDI_TRANSPOSE_0":29021,"QK_MIDI_TRANSPOSE_1":29022,"QK_MIDI_TRANSPOSE_2":29023,"QK_MIDI_TRANSPOSE_3":29024,"QK_MIDI_TRANSPOSE_4":29025,"QK_MIDI_TRANSPOSE_5":29026,"QK_MIDI_TRANSPOSE_6":29027,"QK_MIDI_TRANSPOSE_DOWN":29028,"QK_MIDI_TRANSPOSE_UP":29029,"QK_MIDI_VELOCITY_0":29030,"QK_MIDI_VELOCITY_1":29031,"QK_MIDI_VELOCITY_2":29032,"QK_MIDI_VELOCITY_3":29033,"QK_MIDI_VELOCITY_4":29034,"QK_MIDI_VELOCITY_5":29035,"QK_MIDI_VELOCITY_6":29036,"QK_MIDI_VELOCITY_7":29037,"QK_MIDI_VELOCITY_8":29038,"QK_MIDI_VELOCITY_9":29039,"QK_MIDI_VELOCITY_10":29040,"QK_MIDI_VELOCITY_DOWN":29041,"QK_MIDI_VELOCITY_UP":29042,"QK_MIDI_CHANNEL_1":29043,"QK_MIDI_CHANNEL_2":29044,"QK_MIDI_CHANNEL_3":29045,"QK_MIDI_CHANNEL_4":29046,"QK_MIDI_CHANNEL_5":29047,"QK_MIDI_CHANNEL_6":29048,"QK_MIDI_CHANNEL_7":29049,"QK_MIDI_CHANNEL_8":29050,"QK_MIDI_CHANNEL_9":29051,"QK_MIDI_CHANNEL_10":29052,"QK_MIDI_CHANNEL_11":29053,"QK_MIDI_CHANNEL_12":29054,"QK_MIDI_CHANNEL_13":29055,"QK_MIDI_CHANNEL_14":29056,"QK_MIDI_CHANNEL_15":29057,"QK_MIDI_CHANNEL_16":29058,"QK_MIDI_CHANNEL_DOWN":29059,"QK_MIDI_CHANNEL_UP":29060,"QK_MIDI_ALL_NOTES_OFF":29061,"QK_MIDI_SUSTAIN":29062,"QK_MIDI_PORTAMENTO":29063,"QK_MIDI_SOSTENUTO":29064,"QK_MIDI_SOFT":29065,"QK_MIDI_LEGATO":29066,"QK_MIDI_MODULATION":29067,"QK_MIDI_MODULATION_SPEED_DOWN":29068,"QK_MIDI_MODULATION_SPEED_UP":29069,"QK_MIDI_PITCH_BEND_DOWN":29070,"QK_MIDI_PITCH_BEND_UP":29071,"QK_SEQUENCER_ON":29184,"QK_SEQUENCER_OFF":29185,"QK_SEQUENCER_TOGGLE":29186,"QK_SEQUENCER_TEMPO_DOWN":29187,"QK_SEQUENCER_TEMPO_UP":29188,"QK_SEQUENCER_RESOLUTION_DOWN":29189,"QK_SEQUENCER_RESOLUTION_UP":29190,"QK_SEQUENCER_STEPS_ALL":29191,"QK_SEQUENCER_STEPS_CLEAR":29192,"QK_JOYSTICK_BUTTON_0":29696,"QK_JOYSTICK_BUTTON_1":29697,"QK_JOYSTICK_BUTTON_2":29698,"QK_JOYSTICK_BUTTON_3":29699,"QK_JOYSTICK_BUTTON_4":29700,"QK_JOYSTICK_BUTTON_5":29701,"QK_JOYSTICK_BUTTON_6":29702,"QK_JOYSTICK_BUTTON_7":29703,"QK_JOYSTICK_BUTTON_8":29704,"QK_JOYSTICK_BUTTON_9":29705,"QK_JOYSTICK_BUTTON_10":29706,"QK_JOYSTICK_BUTTON_11":29707,"QK_JOYSTICK_BUTTON_12":29708,"QK_JOYSTICK_BUTTON_13":29709,"QK_JOYSTICK_BUTTON_14":29710,"QK_JOYSTICK_BUTTON_15":29711,"QK_JOYSTICK_BUTTON_16":29712,"QK_JOYSTICK_BUTTON_17":29713,"QK_JOYSTICK_BUTTON_18":29714,"QK_JOYSTICK_BUTTON_19":29715,"QK_JOYSTICK_BUTTON_20":29716,"QK_JOYSTICK_BUTTON_21":29717,"QK_JOYSTICK_BUTTON_22":29718,"QK_JOYSTICK_BUTTON_23":29719,"QK_JOYSTICK_BUTTON_24":29720,"QK_JOYSTICK_BUTTON_25":29721,"QK_JOYSTICK_BUTTON_26":29722,"QK_JOYSTICK_BUTTON_27":29723,"QK_JOYSTICK_BUTTON_28":29724,"QK_JOYSTICK_BUTTON_29":29725,"QK_JOYSTICK_BUTTON_30":29726,"QK_JOYSTICK_BUTTON_31":29727,"QK_PROGRAMMABLE_BUTTON_1":29760,"QK_PROGRAMMABLE_BUTTON_2":29761,"QK_PROGRAMMABLE_BUTTON_3":29762,"QK_PROGRAMMABLE_BUTTON_4":29763,"QK_PROGRAMMABLE_BUTTON_5":29764,"QK_PROGRAMMABLE_BUTTON_6":29765,"QK_PROGRAMMABLE_BUTTON_7":29766,"QK_PROGRAMMABLE_BUTTON_8":29767,"QK_PROGRAMMABLE_BUTTON_9":29768,"QK_PROGRAMMABLE_BUTTON_10":29769,"QK_PROGRAMMABLE_BUTTON_11":29770,"QK_PROGRAMMABLE_BUTTON_12":29771,"QK_PROGRAMMABLE_BUTTON_13":29772,"QK_PROGRAMMABLE_BUTTON_14":29773,"QK_PROGRAMMABLE_BUTTON_15":29774,"QK_PROGRAMMABLE_BUTTON_16":29775,"QK_PROGRAMMABLE_BUTTON_17":29776,"QK_PROGRAMMABLE_BUTTON_18":29777,"QK_PROGRAMMABLE_BUTTON_19":29778,"QK_PROGRAMMABLE_BUTTON_20":29779,"QK_PROGRAMMABLE_BUTTON_21":29780,"QK_PROGRAMMABLE_BUTTON_22":29781,"QK_PROGRAMMABLE_BUTTON_23":29782,"QK_PROGRAMMABLE_BUTTON_24":29783,"QK_PROGRAMMABLE_BUTTON_25":29784,"QK_PROGRAMMABLE_BUTTON_26":29785,"QK_PROGRAMMABLE_BUTTON_27":29786,"QK_PROGRAMMABLE_BUTTON_28":29787,"QK_PROGRAMMABLE_BUTTON_29":29788,"QK_PROGRAMMABLE_BUTTON_30":29789,"QK_PROGRAMMABLE_BUTTON_31":29790,"QK_PROGRAMMABLE_BUTTON_32":29791,"QK_AUDIO_ON":29824,"QK_AUDIO_OFF":29825,"QK_AUDIO_TOGGLE":29826,"QK_AUDIO_CLICKY_TOGGLE":29834,"QK_AUDIO_CLICKY_ON":29835,"QK_AUDIO_CLICKY_OFF":29836,"QK_AUDIO_CLICKY_UP":29837,"QK_AUDIO_CLICKY_DOWN":29838,"QK_AUDIO_CLICKY_RESET":29839,"QK_MUSIC_ON":29840,"QK_MUSIC_OFF":29841,"QK_MUSIC_TOGGLE":29842,"QK_MUSIC_MODE_NEXT":29843,"QK_AUDIO_VOICE_NEXT":29844,"QK_AUDIO_VOICE_PREVIOUS":29845,"QK_STENO_BOLT":29936,"QK_STENO_GEMINI":29937,"QK_STENO_COMB":29938,"QK_STENO_COMB_MAX":29948,"QK_MACRO_0":30464,"QK_MACRO_1":30465,"QK_MACRO_2":30466,"QK_MACRO_3":30467,"QK_MACRO_4":30468,"QK_MACRO_5":30469,"QK_MACRO_6":30470,"QK_MACRO_7":30471,"QK_MACRO_8":30472,"QK_MACRO_9":30473,"QK_MACRO_10":30474,"QK_MACRO_11":30475,"QK_MACRO_12":30476,"QK_MACRO_13":30477,"QK_MACRO_14":30478,"QK_MACRO_15":30479,"QK_MACRO_16":30480,"QK_MACRO_17":30481,"QK_MACRO_18":30482,"QK_MACRO_19":30483,"QK_MACRO_20":30484,"QK_MACRO_21":30485,"QK_MACRO_22":30486,"QK_MACRO_23":30487,"QK_MACRO_24":30488,"QK_MACRO_25":30489,"QK_MACRO_26":30490,"QK_MACRO_27":30491,"QK_MACRO_28":30492,"QK_MACRO_29":30493,"QK_MACRO_30":30494,"QK_MACRO_31":30495,"QK_OUTPUT_AUTO":30592,"QK_OUTPUT_NEXT":30593,"QK_OUTPUT_PREV":30594,"QK_OUTPUT_NONE":30595,"QK_OUTPUT_USB":30596,"QK_OUTPUT_2P4GHZ":30597,"QK_OUTPUT_BLUETOOTH":30598,"QK_BLUETOOTH_PROFILE_NEXT":30608,"QK_BLUETOOTH_PROFILE_PREV":30609,"QK_BLUETOOTH_UNPAIR":30610,"QK_BLUETOOTH_PROFILE1":30611,"QK_BLUETOOTH_PROFILE2":30612,"QK_BLUETOOTH_PROFILE3":30613,"QK_BLUETOOTH_PROFILE4":30614,"QK_BLUETOOTH_PROFILE5":30615,"QK_BACKLIGHT_ON":30720,"QK_BACKLIGHT_OFF":30721,"QK_BACKLIGHT_TOGGLE":30722,"QK_BACKLIGHT_DOWN":30723,"QK_BACKLIGHT_UP":30724,"QK_BACKLIGHT_STEP":30725,"QK_BACKLIGHT_TOGGLE_BREATHING":30726,"QK_LED_MATRIX_ON":30736,"QK_LED_MATRIX_OFF":30737,"QK_LED_MATRIX_TOGGLE":30738,"QK_LED_MATRIX_MODE_NEXT":30739,"QK_LED_MATRIX_MODE_PREVIOUS":30740,"QK_LED_MATRIX_BRIGHTNESS_UP":30741,"QK_LED_MATRIX_BRIGHTNESS_DOWN":30742,"QK_LED_MATRIX_SPEED_UP":30743,"QK_LED_MATRIX_SPEED_DOWN":30744,"QK_UNDERGLOW_TOGGLE":30752,"QK_UNDERGLOW_MODE_NEXT":30753,"QK_UNDERGLOW_MODE_PREVIOUS":30754,"QK_UNDERGLOW_HUE_UP":30755,"QK_UNDERGLOW_HUE_DOWN":30756,"QK_UNDERGLOW_SATURATION_UP":30757,"QK_UNDERGLOW_SATURATION_DOWN":30758,"QK_UNDERGLOW_VALUE_UP":30759,"QK_UNDERGLOW_VALUE_DOWN":30760,"QK_UNDERGLOW_SPEED_UP":30761,"QK_UNDERGLOW_SPEED_DOWN":30762,"RGB_MODE_PLAIN":30763,"RGB_MODE_BREATHE":30764,"RGB_MODE_RAINBOW":30765,"RGB_MODE_SWIRL":30766,"RGB_MODE_SNAKE":30767,"RGB_MODE_KNIGHT":30768,"RGB_MODE_XMAS":30769,"RGB_MODE_GRADIENT":30770,"RGB_MODE_RGBTEST":30771,"RGB_MODE_TWINKLE":30772,"QK_RGB_MATRIX_ON":30784,"QK_RGB_MATRIX_OFF":30785,"QK_RGB_MATRIX_TOGGLE":30786,"QK_RGB_MATRIX_MODE_NEXT":30787,"QK_RGB_MATRIX_MODE_PREVIOUS":30788,"QK_RGB_MATRIX_HUE_UP":30789,"QK_RGB_MATRIX_HUE_DOWN":30790,"QK_RGB_MATRIX_SATURATION_UP":30791,"QK_RGB_MATRIX_SATURATION_DOWN":30792,"QK_RGB_MATRIX_VALUE_UP":30793,"QK_RGB_MATRIX_VALUE_DOWN":30794,"QK_RGB_MATRIX_SPEED_UP":30795,"QK_RGB_MATRIX_SPEED_DOWN":30796,"QK_BOOTLOADER":31744,"QK_REBOOT":31745,"QK_DEBUG_TOGGLE":31746,"QK_CLEAR_EEPROM":31747,"QK_MAKE":31748,"QK_AUTO_SHIFT_DOWN":31760,"QK_AUTO_SHIFT_UP":31761,"QK_AUTO_SHIFT_REPORT":31762,"QK_AUTO_SHIFT_ON":31763,"QK_AUTO_SHIFT_OFF":31764,"QK_AUTO_SHIFT_TOGGLE":31765,"QK_GRAVE_ESCAPE":31766,"QK_VELOCIKEY_TOGGLE":31767,"QK_SPACE_CADET_LEFT_CTRL_PARENTHESIS_OPEN":31768,"QK_SPACE_CADET_RIGHT_CTRL_PARENTHESIS_CLOSE":31769,"QK_SPACE_CADET_LEFT_SHIFT_PARENTHESIS_OPEN":31770,"QK_SPACE_CADET_RIGHT_SHIFT_PARENTHESIS_CLOSE":31771,"QK_SPACE_CADET_LEFT_ALT_PARENTHESIS_OPEN":31772,"QK_SPACE_CADET_RIGHT_ALT_PARENTHESIS_CLOSE":31773,"QK_SPACE_CADET_RIGHT_SHIFT_ENTER":31774,"QK_UNICODE_MODE_NEXT":31792,"QK_UNICODE_MODE_PREVIOUS":31793,"QK_UNICODE_MODE_MACOS":31794,"QK_UNICODE_MODE_LINUX":31795,"QK_UNICODE_MODE_WINDOWS":31796,"QK_UNICODE_MODE_BSD":31797,"QK_UNICODE_MODE_WINCOMPOSE":31798,"QK_UNICODE_MODE_EMACS":31799,"QK_HAPTIC_ON":31808,"QK_HAPTIC_OFF":31809,"QK_HAPTIC_TOGGLE":31810,"QK_HAPTIC_RESET":31811,"QK_HAPTIC_FEEDBACK_TOGGLE":31812,"QK_HAPTIC_BUZZ_TOGGLE":31813,"QK_HAPTIC_MODE_NEXT":31814,"QK_HAPTIC_MODE_PREVIOUS":31815,"QK_HAPTIC_CONTINUOUS_TOGGLE":31816,"QK_HAPTIC_CONTINUOUS_UP":31817,"QK_HAPTIC_CONTINUOUS_DOWN":31818,"QK_HAPTIC_DWELL_UP":31819,"QK_HAPTIC_DWELL_DOWN":31820,"QK_COMBO_ON":31824,"QK_COMBO_OFF":31825,"QK_COMBO_TOGGLE":31826,"QK_DYNAMIC_MACRO_RECORD_START_1":31827,"QK_DYNAMIC_MACRO_RECORD_START_2":31828,"QK_DYNAMIC_MACRO_RECORD_STOP":31829,"QK_DYNAMIC_MACRO_PLAY_1":31830,"QK_DYNAMIC_MACRO_PLAY_2":31831,"QK_LEADER":31832,"QK_LOCK":31833,"QK_ONE_SHOT_ON":31834,"QK_ONE_SHOT_OFF":31835,"QK_ONE_SHOT_TOGGLE":31836,"QK_KEY_OVERRIDE_TOGGLE":31837,"QK_KEY_OVERRIDE_ON":31838,"QK_KEY_OVERRIDE_OFF":31839,"QK_SECURE_LOCK":31840,"QK_SECURE_UNLOCK":31841,"QK_SECURE_TOGGLE":31842,"QK_SECURE_REQUEST":31843,"QK_DYNAMIC_TAPPING_TERM_PRINT":31856,"QK_DYNAMIC_TAPPING_TERM_UP":31857,"QK_DYNAMIC_TAPPING_TERM_DOWN":31858,"QK_CAPS_WORD_TOGGLE":31859,"QK_AUTOCORRECT_ON":31860,"QK_AUTOCORRECT_OFF":31861,"QK_AUTOCORRECT_TOGGLE":31862,"QK_TRI_LAYER_LOWER":31863,"QK_TRI_LAYER_UPPER":31864,"QK_REPEAT_KEY":31865,"QK_ALT_REPEAT_KEY":31866,"QK_LAYER_LOCK":31867,"QK_KB_0":32256,"QK_KB_1":32257,"QK_KB_2":32258,"QK_KB_3":32259,"QK_KB_4":32260,"QK_KB_5":32261,"QK_KB_6":32262,"QK_KB_7":32263,"QK_KB_8":32264,"QK_KB_9":32265,"QK_KB_10":32266,"QK_KB_11":32267,"QK_KB_12":32268,"QK_KB_13":32269,"QK_KB_14":32270,"QK_KB_15":32271,"QK_KB_16":32272,"QK_KB_17":32273,"QK_KB_18":32274,"QK_KB_19":32275,"QK_KB_20":32276,"QK_KB_21":32277,"QK_KB_22":32278,"QK_KB_23":32279,"QK_KB_24":32280,"QK_KB_25":32281,"QK_KB_26":32282,"QK_KB_27":32283,"QK_KB_28":32284,"QK_KB_29":32285,"QK_KB_30":32286,"QK_KB_31":32287,"QK_USER_0":32320,"QK_USER_1":32321,"QK_USER_2":32322,"QK_USER_3":32323,"QK_USER_4":32324,"QK_USER_5":32325,"QK_USER_6":32326,"QK_USER_7":32327,"QK_USER_8":32328,"QK_USER_9":32329,"QK_USER_10":32330,"QK_USER_11":32331,"QK_USER_12":32332,"QK_USER_13":32333,"QK_USER_14":32334,"QK_USER_15":32335,"QK_USER_16":32336,"QK_USER_17":32337,"QK_USER_18":32338,"QK_USER_19":32339,"QK_USER_20":32340,"QK_USER_21":32341,"QK_USER_22":32342,"QK_USER_23":32343,"QK_USER_24":32344,"QK_USER_25":32345,"QK_USER_26":32346,"QK_USER_27":32347,"QK_USER_28":32348,"QK_USER_29":32349,"QK_USER_30":32350,"QK_USER_31":32351,"XXXXXXX":0,"KC_TRNS":1,"KC_ENT":40,"KC_ESC":41,"KC_BSPC":42,"KC_SPC":44,"KC_MINS":45,"KC_EQL":46,"KC_LBRC":47,"KC_RBRC":48,"KC_BSLS":49,"KC_NUHS":50,"KC_SCLN":51,"KC_QUOT":52,"KC_GRV":53,"KC_COMM":54,"KC_SLSH":56,"KC_CAPS":57,"KC_PSCR":70,"KC_SCRL":71,"KC_BRMD":71,"KC_PAUS":72,"KC_BRK":72,"KC_BRMU":72,"KC_INS":73,"KC_PGUP":75,"KC_DEL":76,"KC_PGDN":78,"KC_RGHT":79,"KC_NUM":83,"KC_PSLS":84,"KC_PAST":85,"KC_PMNS":86,"KC_PPLS":87,"KC_PENT":88,"KC_P1":89,"KC_P2":90,"KC_P3":91,"KC_P4":92,"KC_P5":93,"KC_P6":94,"KC_P7":95,"KC_P8":96,"KC_P9":97,"KC_P0":98,"KC_PDOT":99,"KC_NUBS":100,"KC_APP":101,"KC_PEQL":103,"KC_EXEC":116,"KC_SLCT":119,"KC_AGIN":121,"KC_PSTE":125,"KC_LCAP":130,"KC_LNUM":131,"KC_LSCR":132,"KC_PCMM":133,"KC_INT1":135,"KC_INT2":136,"KC_INT3":137,"KC_INT4":138,"KC_INT5":139,"KC_INT6":140,"KC_INT7":141,"KC_INT8":142,"KC_INT9":143,"KC_LNG1":144,"KC_LNG2":145,"KC_LNG3":146,"KC_LNG4":147,"KC_LNG5":148,"KC_LNG6":149,"KC_LNG7":150,"KC_LNG8":151,"KC_LNG9":152,"KC_ERAS":153,"KC_SYRQ":154,"KC_CNCL":155,"KC_CLR":156,"KC_PRIR":157,"KC_RETN":158,"KC_SEPR":159,"KC_CLAG":162,"KC_CRSL":163,"KC_EXSL":164,"KC_PWR":165,"KC_SLEP":166,"KC_WAKE":167,"KC_MUTE":168,"KC_VOLU":169,"KC_VOLD":170,"KC_MNXT":171,"KC_MPRV":172,"KC_MSTP":173,"KC_MPLY":174,"KC_MSEL":175,"KC_EJCT":176,"KC_CALC":178,"KC_MYCM":179,"KC_WSCH":180,"KC_WHOM":181,"KC_WBAK":182,"KC_WFWD":183,"KC_WSTP":184,"KC_WREF":185,"KC_WFAV":186,"KC_MFFD":187,"KC_MRWD":188,"KC_BRIU":189,"KC_BRID":190,"KC_CPNL":191,"KC_ASST":192,"KC_MCTL":193,"KC_LPAD":194,"MS_UP":205,"MS_DOWN":206,"MS_LEFT":207,"MS_RGHT":208,"MS_BTN1":209,"MS_BTN2":210,"MS_BTN3":211,"MS_BTN4":212,"MS_BTN5":213,"MS_BTN6":214,"MS_BTN7":215,"MS_BTN8":216,"MS_WHLU":217,"MS_WHLD":218,"MS_WHLL":219,"MS_WHLR":220,"MS_ACL0":221,"MS_ACL1":222,"MS_ACL2":223,"KC_LCTL":224,"KC_LSFT":225,"KC_LALT":226,"KC_LOPT":226,"KC_LGUI":227,"KC_LCMD":227,"KC_LWIN":227,"KC_RCTL":228,"KC_RSFT":229,"KC_RALT":230,"KC_ROPT":230,"KC_ALGR":230,"KC_RGUI":231,"KC_RCMD":231,"KC_RWIN":231,"SH_TOGG":22256,"SH_TT":22257,"SH_MON":22258,"SH_MOFF":22259,"SH_OFF":22260,"SH_ON":22261,"SH_OS":22262,"CL_SWAP":28672,"CL_NORM":28673,"CL_TOGG":28674,"CL_CAPS":28675,"CL_CTRL":28676,"AG_LSWP":28677,"AG_LNRM":28678,"AG_RSWP":28679,"AG_RNRM":28680,"GU_ON":28681,"GU_OFF":28682,"GU_TOGG":28683,"GE_SWAP":28684,"GE_NORM":28685,"BS_SWAP":28686,"BS_NORM":28687,"BS_TOGG":28688,"NK_ON":28689,"NK_OFF":28690,"NK_TOGG":28691,"AG_SWAP":28692,"AG_NORM":28693,"AG_TOGG":28694,"CG_LSWP":28695,"CG_LNRM":28696,"CG_RSWP":28697,"CG_RNRM":28698,"CG_SWAP":28699,"CG_NORM":28700,"CG_TOGG":28701,"EH_LEFT":28702,"EH_RGHT":28703,"EC_SWAP":28704,"EC_NORM":28705,"EC_TOGG":28706,"MI_ON":28928,"MI_OFF":28929,"MI_TOGG":28930,"MI_C":28931,"MI_D":28933,"MI_E":28935,"MI_F":28936,"MI_G":28938,"MI_A":28940,"MI_B":28942,"MI_C1":28943,"MI_D1":28945,"MI_E1":28947,"MI_F1":28948,"MI_G1":28950,"MI_A1":28952,"MI_B1":28954,"MI_C2":28955,"MI_D2":28957,"MI_E2":28959,"MI_F2":28960,"MI_G2":28962,"MI_A2":28964,"MI_B2":28966,"MI_C3":28967,"MI_D3":28969,"MI_E3":28971,"MI_F3":28972,"MI_G3":28974,"MI_A3":28976,"MI_B3":28978,"MI_C4":28979,"MI_D4":28981,"MI_E4":28983,"MI_F4":28984,"MI_G4":28986,"MI_A4":28988,"MI_B4":28990,"MI_C5":28991,"MI_D5":28993,"MI_E5":28995,"MI_F5":28996,"MI_G5":28998,"MI_A5":29000,"MI_B5":29002,"MI_OCN2":29003,"MI_OCN1":29004,"MI_OC0":29005,"MI_OC1":29006,"MI_OC2":29007,"MI_OC3":29008,"MI_OC4":29009,"MI_OC5":29010,"MI_OC6":29011,"MI_OC7":29012,"MI_OCTD":29013,"MI_OCTU":29014,"MI_TRN6":29015,"MI_TRN5":29016,"MI_TRN4":29017,"MI_TRN3":29018,"MI_TRN2":29019,"MI_TRN1":29020,"MI_TR0":29021,"MI_TR1":29022,"MI_TR2":29023,"MI_TR3":29024,"MI_TR4":29025,"MI_TR5":29026,"MI_TR6":29027,"MI_TRSD":29028,"MI_TRSU":29029,"MI_VL0":29030,"MI_VL1":29031,"MI_VL2":29032,"MI_VL3":29033,"MI_VL4":29034,"MI_VL5":29035,"MI_VL6":29036,"MI_VL7":29037,"MI_VL8":29038,"MI_VL9":29039,"MI_VL10":29040,"MI_VELD":29041,"MI_VELU":29042,"MI_CH1":29043,"MI_CH2":29044,"MI_CH3":29045,"MI_CH4":29046,"MI_CH5":29047,"MI_CH6":29048,"MI_CH7":29049,"MI_CH8":29050,"MI_CH9":29051,"MI_CH10":29052,"MI_CH11":29053,"MI_CH12":29054,"MI_CH13":29055,"MI_CH14":29056,"MI_CH15":29057,"MI_CH16":29058,"MI_CHND":29059,"MI_CHNU":29060,"MI_AOFF":29061,"MI_SUST":29062,"MI_PORT":29063,"MI_SOST":29064,"MI_SOFT":29065,"MI_LEG":29066,"MI_MOD":29067,"MI_MODD":29068,"MI_MODU":29069,"MI_BNDD":29070,"MI_BNDU":29071,"SQ_ON":29184,"SQ_OFF":29185,"SQ_TOGG":29186,"SQ_TMPD":29187,"SQ_TMPU":29188,"SQ_RESD":29189,"SQ_RESU":29190,"SQ_SALL":29191,"SQ_SCLR":29192,"JS_0":29696,"JS_1":29697,"JS_2":29698,"JS_3":29699,"JS_4":29700,"JS_5":29701,"JS_6":29702,"JS_7":29703,"JS_8":29704,"JS_9":29705,"JS_10":29706,"JS_11":29707,"JS_12":29708,"JS_13":29709,"JS_14":29710,"JS_15":29711,"JS_16":29712,"JS_17":29713,"JS_18":29714,"JS_19":29715,"JS_20":29716,"JS_21":29717,"JS_22":29718,"JS_23":29719,"JS_24":29720,"JS_25":29721,"JS_26":29722,"JS_27":29723,"JS_28":29724,"JS_29":29725,"JS_30":29726,"JS_31":29727,"PB_1":29760,"PB_2":29761,"PB_3":29762,"PB_4":29763,"PB_5":29764,"PB_6":29765,"PB_7":29766,"PB_8":29767,"PB_9":29768,"PB_10":29769,"PB_11":29770,"PB_12":29771,"PB_13":29772,"PB_14":29773,"PB_15":29774,"PB_16":29775,"PB_17":29776,"PB_18":29777,"PB_19":29778,"PB_20":29779,"PB_21":29780,"PB_22":29781,"PB_23":29782,"PB_24":29783,"PB_25":29784,"PB_26":29785,"PB_27":29786,"PB_28":29787,"PB_29":29788,"PB_30":29789,"PB_31":29790,"PB_32":29791,"AU_ON":29824,"AU_OFF":29825,"AU_TOGG":29826,"CK_TOGG":29834,"CK_ON":29835,"CK_OFF":29836,"CK_UP":29837,"CK_DOWN":29838,"CK_RST":29839,"MU_ON":29840,"MU_OFF":29841,"MU_TOGG":29842,"MU_NEXT":29843,"AU_NEXT":29844,"AU_PREV":29845,"MC_0":30464,"MC_1":30465,"MC_2":30466,"MC_3":30467,"MC_4":30468,"MC_5":30469,"MC_6":30470,"MC_7":30471,"MC_8":30472,"MC_9":30473,"MC_10":30474,"MC_11":30475,"MC_12":30476,"MC_13":30477,"MC_14":30478,"MC_15":30479,"MC_16":30480,"MC_17":30481,"MC_18":30482,"MC_19":30483,"MC_20":30484,"MC_21":30485,"MC_22":30486,"MC_23":30487,"MC_24":30488,"MC_25":30489,"MC_26":30490,"MC_27":30491,"MC_28":30492,"MC_29":30493,"MC_30":30494,"MC_31":30495,"OU_AUTO":30592,"OU_NEXT":30593,"OU_PREV":30594,"OU_NONE":30595,"OU_USB":30596,"OU_2P4G":30597,"OU_BT":30598,"BT_NEXT":30608,"BT_PREV":30609,"BT_UNPR":30610,"BT_PRF1":30611,"BT_PRF2":30612,"BT_PRF3":30613,"BT_PRF4":30614,"BT_PRF5":30615,"BL_ON":30720,"BL_OFF":30721,"BL_TOGG":30722,"BL_DOWN":30723,"BL_UP":30724,"BL_STEP":30725,"BL_BRTG":30726,"LM_ON":30736,"LM_OFF":30737,"LM_TOGG":30738,"LM_NEXT":30739,"LM_PREV":30740,"LM_BRIU":30741,"LM_BRID":30742,"LM_SPDU":30743,"LM_SPDD":30744,"UG_TOGG":30752,"UG_NEXT":30753,"UG_PREV":30754,"UG_HUEU":30755,"UG_HUED":30756,"UG_SATU":30757,"UG_SATD":30758,"UG_VALU":30759,"UG_VALD":30760,"UG_SPDU":30761,"UG_SPDD":30762,"RGB_M_P":30763,"RGB_M_B":30764,"RGB_M_R":30765,"RGB_M_SW":30766,"RGB_M_SN":30767,"RGB_M_K":30768,"RGB_M_X":30769,"RGB_M_G":30770,"RGB_M_T":30771,"RGB_M_TW":30772,"RM_ON":30784,"RM_OFF":30785,"RM_TOGG":30786,"RM_NEXT":30787,"RM_PREV":30788,"RM_HUEU":30789,"RM_HUED":30790,"RM_SATU":30791,"RM_SATD":30792,"RM_VALU":30793,"RM_VALD":30794,"RM_SPDU":30795,"RM_SPDD":30796,"QK_BOOT":31744,"QK_RBT":31745,"DB_TOGG":31746,"EE_CLR":31747,"AS_DOWN":31760,"AS_UP":31761,"AS_RPT":31762,"AS_ON":31763,"AS_OFF":31764,"AS_TOGG":31765,"QK_GESC":31766,"VK_TOGG":31767,"SC_LCPO":31768,"SC_RCPC":31769,"SC_LSPO":31770,"SC_RSPC":31771,"SC_LAPO":31772,"SC_RAPC":31773,"SC_SENT":31774,"UC_NEXT":31792,"UC_PREV":31793,"UC_MAC":31794,"UC_LINX":31795,"UC_WIN":31796,"UC_BSD":31797,"UC_WINC":31798,"UC_EMAC":31799,"HF_ON":31808,"HF_OFF":31809,"HF_TOGG":31810,"HF_RST":31811,"HF_FDBK":31812,"HF_BUZZ":31813,"HF_NEXT":31814,"HF_PREV":31815,"HF_CONT":31816,"HF_CONU":31817,"HF_COND":31818,"HF_DWLU":31819,"HF_DWLD":31820,"CM_ON":31824,"CM_OFF":31825,"CM_TOGG":31826,"DM_REC1":31827,"DM_REC2":31828,"DM_RSTP":31829,"DM_PLY1":31830,"DM_PLY2":31831,"QK_LEAD":31832,"OS_ON":31834,"OS_OFF":31835,"OS_TOGG":31836,"KO_TOGG":31837,"KO_ON":31838,"KO_OFF":31839,"SE_LOCK":31840,"SE_UNLK":31841,"SE_TOGG":31842,"SE_REQ":31843,"DT_PRNT":31856,"DT_UP":31857,"DT_DOWN":31858,"CW_TOGG":31859,"AC_ON":31860,"AC_OFF":31861,"AC_TOGG":31862,"TL_LOWR":31863,"TL_UPPR":31864,"QK_REP":31865,"QK_AREP":31866,"QK_LLCK":31867};
+</script>
+<script id="k5-layout">
+window.K5_LAYOUT = [{"label": "Esc", "x": 0, "y": 0, "w": 1, "h": 1, "row": 0, "col": 0, "led": 0}, {"label": "F1", "x": 2, "y": 0, "w": 1, "h": 1, "row": 0, "col": 1, "led": 1}, {"label": "F2", "x": 3, "y": 0, "w": 1, "h": 1, "row": 0, "col": 2, "led": 2}, {"label": "F3", "x": 4, "y": 0, "w": 1, "h": 1, "row": 0, "col": 3, "led": 3}, {"label": "F4", "x": 5, "y": 0, "w": 1, "h": 1, "row": 0, "col": 4, "led": 4}, {"label": "F5", "x": 6.5, "y": 0, "w": 1, "h": 1, "row": 0, "col": 5, "led": 5}, {"label": "F6", "x": 7.5, "y": 0, "w": 1, "h": 1, "row": 0, "col": 6, "led": 6}, {"label": "F7", "x": 8.5, "y": 0, "w": 1, "h": 1, "row": 0, "col": 7, "led": 7}, {"label": "F8", "x": 9.5, "y": 0, "w": 1, "h": 1, "row": 0, "col": 8, "led": 8}, {"label": "F9", "x": 11, "y": 0, "w": 1, "h": 1, "row": 0, "col": 9, "led": 9}, {"label": "F10", "x": 12, "y": 0, "w": 1, "h": 1, "row": 0, "col": 10, "led": 10}, {"label": "F11", "x": 13, "y": 0, "w": 1, "h": 1, "row": 0, "col": 11, "led": 11}, {"label": "F12", "x": 14, "y": 0, "w": 1, "h": 1, "row": 0, "col": 12, "led": 12}, {"label": "PrtSc", "x": 15.25, "y": 0, "w": 1, "h": 1, "row": 0, "col": 14, "led": 13}, {"label": "Cortana", "x": 16.25, "y": 0, "w": 1, "h": 1, "row": 0, "col": 15, "led": 14}, {"label": "Light", "x": 17.25, "y": 0, "w": 1, "h": 1, "row": 0, "col": 16, "led": 15}, {"label": "F13", "x": 18.5, "y": 0, "w": 1, "h": 1, "row": 0, "col": 17, "led": 16}, {"label": "F14", "x": 19.5, "y": 0, "w": 1, "h": 1, "row": 0, "col": 18, "led": 17}, {"label": "F15", "x": 20.5, "y": 0, "w": 1, "h": 1, "row": 3, "col": 12, "led": 18}, {"label": "F16", "x": 21.5, "y": 0, "w": 1, "h": 1, "row": 5, "col": 7, "led": 19}, {"label": "`", "x": 0, "y": 1.25, "w": 1, "h": 1, "row": 1, "col": 0, "led": 20}, {"label": "1", "x": 1, "y": 1.25, "w": 1, "h": 1, "row": 1, "col": 1, "led": 21}, {"label": "2", "x": 2, "y": 1.25, "w": 1, "h": 1, "row": 1, "col": 2, "led": 22}, {"label": "3", "x": 3, "y": 1.25, "w": 1, "h": 1, "row": 1, "col": 3, "led": 23}, {"label": "4", "x": 4, "y": 1.25, "w": 1, "h": 1, "row": 1, "col": 4, "led": 24}, {"label": "5", "x": 5, "y": 1.25, "w": 1, "h": 1, "row": 1, "col": 5, "led": 25}, {"label": "6", "x": 6, "y": 1.25, "w": 1, "h": 1, "row": 1, "col": 6, "led": 26}, {"label": "7", "x": 7, "y": 1.25, "w": 1, "h": 1, "row": 1, "col": 7, "led": 27}, {"label": "8", "x": 8, "y": 1.25, "w": 1, "h": 1, "row": 1, "col": 8, "led": 28}, {"label": "9", "x": 9, "y": 1.25, "w": 1, "h": 1, "row": 1, "col": 9, "led": 29}, {"label": "0", "x": 10, "y": 1.25, "w": 1, "h": 1, "row": 1, "col": 10, "led": 30}, {"label": "-", "x": 11, "y": 1.25, "w": 1, "h": 1, "row": 1, "col": 11, "led": 31}, {"label": "=", "x": 12, "y": 1.25, "w": 1, "h": 1, "row": 1, "col": 12, "led": 32}, {"label": "Bksp", "x": 13, "y": 1.25, "w": 2, "h": 1, "row": 1, "col": 13, "led": 33}, {"label": "Ins", "x": 15.25, "y": 1.25, "w": 1, "h": 1, "row": 1, "col": 14, "led": 34}, {"label": "Home", "x": 16.25, "y": 1.25, "w": 1, "h": 1, "row": 1, "col": 15, "led": 35}, {"label": "PgUp", "x": 17.25, "y": 1.25, "w": 1, "h": 1, "row": 1, "col": 16, "led": 36}, {"label": "Num", "x": 18.5, "y": 1.25, "w": 1, "h": 1, "row": 1, "col": 17, "led": 37}, {"label": "/", "x": 19.5, "y": 1.25, "w": 1, "h": 1, "row": 1, "col": 18, "led": 38}, {"label": "*", "x": 20.5, "y": 1.25, "w": 1, "h": 1, "row": 3, "col": 14, "led": 39}, {"label": "-", "x": 21.5, "y": 1.25, "w": 1, "h": 1, "row": 5, "col": 8, "led": 40}, {"label": "Tab", "x": 0, "y": 2.25, "w": 1.5, "h": 1, "row": 2, "col": 0, "led": 41}, {"label": "Q", "x": 1.5, "y": 2.25, "w": 1, "h": 1, "row": 2, "col": 1, "led": 42}, {"label": "W", "x": 2.5, "y": 2.25, "w": 1, "h": 1, "row": 2, "col": 2, "led": 43}, {"label": "E", "x": 3.5, "y": 2.25, "w": 1, "h": 1, "row": 2, "col": 3, "led": 44}, {"label": "R", "x": 4.5, "y": 2.25, "w": 1, "h": 1, "row": 2, "col": 4, "led": 45}, {"label": "T", "x": 5.5, "y": 2.25, "w": 1, "h": 1, "row": 2, "col": 5, "led": 46}, {"label": "Y", "x": 6.5, "y": 2.25, "w": 1, "h": 1, "row": 2, "col": 6, "led": 47}, {"label": "U", "x": 7.5, "y": 2.25, "w": 1, "h": 1, "row": 2, "col": 7, "led": 48}, {"label": "I", "x": 8.5, "y": 2.25, "w": 1, "h": 1, "row": 2, "col": 8, "led": 49}, {"label": "O", "x": 9.5, "y": 2.25, "w": 1, "h": 1, "row": 2, "col": 9, "led": 50}, {"label": "P", "x": 10.5, "y": 2.25, "w": 1, "h": 1, "row": 2, "col": 10, "led": 51}, {"label": "[", "x": 11.5, "y": 2.25, "w": 1, "h": 1, "row": 2, "col": 11, "led": 52}, {"label": "]", "x": 12.5, "y": 2.25, "w": 1, "h": 1, "row": 2, "col": 12, "led": 53}, {"label": "\\", "x": 13.5, "y": 2.25, "w": 1.5, "h": 1, "row": 2, "col": 13, "led": 54}, {"label": "Del", "x": 15.25, "y": 2.25, "w": 1, "h": 1, "row": 2, "col": 14, "led": 55}, {"label": "End", "x": 16.25, "y": 2.25, "w": 1, "h": 1, "row": 2, "col": 15, "led": 56}, {"label": "PgDn", "x": 17.25, "y": 2.25, "w": 1, "h": 1, "row": 2, "col": 16, "led": 57}, {"label": "7", "x": 18.5, "y": 2.25, "w": 1, "h": 1, "row": 2, "col": 17, "led": 58}, {"label": "8", "x": 19.5, "y": 2.25, "w": 1, "h": 1, "row": 2, "col": 18, "led": 59}, {"label": "9", "x": 20.5, "y": 2.25, "w": 1, "h": 1, "row": 3, "col": 15, "led": 60}, {"label": "+", "x": 21.5, "y": 2.25, "w": 1, "h": 2, "row": 5, "col": 9, "led": 61}, {"label": "Caps", "x": 0, "y": 3.25, "w": 1.75, "h": 1, "row": 3, "col": 0, "led": 62}, {"label": "A", "x": 1.75, "y": 3.25, "w": 1, "h": 1, "row": 3, "col": 1, "led": 63}, {"label": "S", "x": 2.75, "y": 3.25, "w": 1, "h": 1, "row": 3, "col": 2, "led": 64}, {"label": "D", "x": 3.75, "y": 3.25, "w": 1, "h": 1, "row": 3, "col": 3, "led": 65}, {"label": "F", "x": 4.75, "y": 3.25, "w": 1, "h": 1, "row": 3, "col": 4, "led": 66}, {"label": "G", "x": 5.75, "y": 3.25, "w": 1, "h": 1, "row": 3, "col": 5, "led": 67}, {"label": "H", "x": 6.75, "y": 3.25, "w": 1, "h": 1, "row": 3, "col": 6, "led": 68}, {"label": "J", "x": 7.75, "y": 3.25, "w": 1, "h": 1, "row": 3, "col": 7, "led": 69}, {"label": "K", "x": 8.75, "y": 3.25, "w": 1, "h": 1, "row": 3, "col": 8, "led": 70}, {"label": "L", "x": 9.75, "y": 3.25, "w": 1, "h": 1, "row": 3, "col": 9, "led": 71}, {"label": ";", "x": 10.75, "y": 3.25, "w": 1, "h": 1, "row": 3, "col": 10, "led": 72}, {"label": "'", "x": 11.75, "y": 3.25, "w": 1, "h": 1, "row": 3, "col": 11, "led": 73}, {"label": "Enter", "x": 12.75, "y": 3.25, "w": 2.25, "h": 1, "row": 3, "col": 13, "led": 74}, {"label": "4", "x": 18.5, "y": 3.25, "w": 1, "h": 1, "row": 3, "col": 17, "led": 75}, {"label": "5", "x": 19.5, "y": 3.25, "w": 1, "h": 1, "row": 3, "col": 18, "led": 76}, {"label": "6", "x": 20.5, "y": 3.25, "w": 1, "h": 1, "row": 3, "col": 16, "led": 77}, {"label": "Shift", "x": 0, "y": 4.25, "w": 2.25, "h": 1, "row": 4, "col": 0, "led": 78}, {"label": "Z", "x": 2.25, "y": 4.25, "w": 1, "h": 1, "row": 4, "col": 2, "led": 79}, {"label": "X", "x": 3.25, "y": 4.25, "w": 1, "h": 1, "row": 4, "col": 3, "led": 80}, {"label": "C", "x": 4.25, "y": 4.25, "w": 1, "h": 1, "row": 4, "col": 4, "led": 81}, {"label": "V", "x": 5.25, "y": 4.25, "w": 1, "h": 1, "row": 4, "col": 5, "led": 82}, {"label": "B", "x": 6.25, "y": 4.25, "w": 1, "h": 1, "row": 4, "col": 6, "led": 83}, {"label": "N", "x": 7.25, "y": 4.25, "w": 1, "h": 1, "row": 4, "col": 7, "led": 84}, {"label": "M", "x": 8.25, "y": 4.25, "w": 1, "h": 1, "row": 4, "col": 8, "led": 85}, {"label": ",", "x": 9.25, "y": 4.25, "w": 1, "h": 1, "row": 4, "col": 9, "led": 86}, {"label": ".", "x": 10.25, "y": 4.25, "w": 1, "h": 1, "row": 4, "col": 10, "led": 87}, {"label": "/", "x": 11.25, "y": 4.25, "w": 1, "h": 1, "row": 4, "col": 11, "led": 88}, {"label": "Shift", "x": 12.25, "y": 4.25, "w": 2.75, "h": 1, "row": 4, "col": 13, "led": 89}, {"label": "↑", "x": 16.25, "y": 4.25, "w": 1, "h": 1, "row": 4, "col": 15, "led": 90}, {"label": "1", "x": 18.5, "y": 4.25, "w": 1, "h": 1, "row": 4, "col": 17, "led": 91}, {"label": "2", "x": 19.5, "y": 4.25, "w": 1, "h": 1, "row": 4, "col": 18, "led": 92}, {"label": "3", "x": 20.5, "y": 4.25, "w": 1, "h": 1, "row": 4, "col": 14, "led": 93}, {"label": "Enter", "x": 21.5, "y": 4.25, "w": 1, "h": 2, "row": 4, "col": 16, "led": 94}, {"label": "Ctrl", "x": 0, "y": 5.25, "w": 1.25, "h": 1, "row": 5, "col": 0, "led": 95}, {"label": "Win", "x": 1.25, "y": 5.25, "w": 1.25, "h": 1, "row": 5, "col": 1, "led": 96}, {"label": "Alt", "x": 2.5, "y": 5.25, "w": 1.25, "h": 1, "row": 5, "col": 2, "led": 97}, {"label": "Space", "x": 3.75, "y": 5.25, "w": 6.25, "h": 1, "row": 5, "col": 6, "led": 98}, {"label": "Alt", "x": 10, "y": 5.25, "w": 1.25, "h": 1, "row": 5, "col": 10, "led": 99}, {"label": "Win", "x": 11.25, "y": 5.25, "w": 1.25, "h": 1, "row": 5, "col": 11, "led": 100}, {"label": "Fn", "x": 12.5, "y": 5.25, "w": 1.25, "h": 1, "row": 5, "col": 12, "led": 101}, {"label": "Ctrl", "x": 13.75, "y": 5.25, "w": 1.25, "h": 1, "row": 5, "col": 13, "led": 102}, {"label": "←", "x": 15.25, "y": 5.25, "w": 1, "h": 1, "row": 5, "col": 14, "led": 103}, {"label": "↓", "x": 16.25, "y": 5.25, "w": 1, "h": 1, "row": 5, "col": 15, "led": 104}, {"label": "→", "x": 17.25, "y": 5.25, "w": 1, "h": 1, "row": 5, "col": 16, "led": 105}, {"label": "0", "x": 18.5, "y": 5.25, "w": 2, "h": 1, "row": 5, "col": 17, "led": 106}, {"label": ".", "x": 20.5, "y": 5.25, "w": 1, "h": 1, "row": 5, "col": 18, "led": 107}];
+</script>
+<script>
+"use strict";
+const KEYS = window.K5_LAYOUT;
+const LED_COUNT = 108;
+const VID = 0x3434, PID = 0x0D50;
+const CMD = {SET:0x07, GET:0x08, SAVE:0x09, UNHANDLED:0xFF};
+const ID = {LEDS:1, MODE:2, PARAM:3, MACRO:4, INFO:5, FILL:6, BRIGHT:7, MACRO_INFO:8, OPTIONS:9, LOOK:0x0A, PARAM_NAME:0x0B};
+const VIA = {SET_KEYCODE:0x05, RESET_KEYMAP:0x06, LAYER_COUNT:0x11, GET_BUFFER:0x12, KC_DEFAULT_LAYER:0xA3};
+const MODES = ["Press once", "Toggle", "Hold"];
+const STYLES = ["Solid", "Pulse", "No colour"];
+const ROWS = 6, COLS = 19;
+
+let colors = Array.from({length:LED_COUNT}, () => [255,255,255]);
+let selected = new Set();
+let tool = "paint";
+let device = null;
+let dirty = false;
+let pendingLeds = new Set();
+let macros = [];
+
+const $ = id => document.getElementById(id);
+const kbEl = $("kb");
+
+const hexToRgb = h => { h = h.replace("#",""); if (h.length===3) h=[...h].map(c=>c+c).join(""); const n=parseInt(h,16); return [(n>>16)&255,(n>>8)&255,n&255]; };
+const rgbToHex = ([r,g,b]) => "#" + [r,g,b].map(v=>v.toString(16).padStart(2,"0")).join("");
+const lerp = (a,b,t) => a.map((v,i)=>Math.round(v+(b[i]-v)*t));
+const hsv = (h,s,v) => { const f=n=>{const k=(n+h/60)%6;return Math.round(255*(v - v*s*Math.max(0,Math.min(k,4-k,1))));}; return [f(5),f(3),f(1)]; };
+const lum = ([r,g,b]) => 0.299*r+0.587*g+0.114*b;
+const currentColor = () => hexToRgb($("color").value);
+
+const U = 46, GAP = 4;
+const keyEls = [];
+function buildKeyboard() {
+  let maxX=0, maxY=0;
+  KEYS.forEach((k, i) => {
+    const el = document.createElement("div");
+    el.className = "key";
+    el.style.left = (k.x*U)+"px"; el.style.top = (k.y*U)+"px";
+    el.style.width = (k.w*U-GAP)+"px"; el.style.height = (k.h*U-GAP)+"px";
+    el.appendChild(document.createTextNode(k.label));
+    el.title = `${k.label} (LED ${k.led})`;
+    el.dataset.i = i;
+    const glow = document.createElement("div"); glow.className = "glow"; el.appendChild(glow);
+    const bar = document.createElement("div"); bar.className = "bar"; el.appendChild(bar);
+    kbEl.appendChild(el); keyEls[i] = el;
+    maxX = Math.max(maxX, (k.x+k.w)*U); maxY = Math.max(maxY, (k.y+k.h)*U);
+  });
+  kbEl.style.width = maxX+"px"; kbEl.style.height = maxY+"px";
+}
+function renderKey(i) {
+  const k = KEYS[i], c = colors[k.led], el = keyEls[i];
+  const css = `rgb(${c[0]},${c[1]},${c[2]})`;
+  el.style.background = css;
+  el.style.color = lum(c) > 140 ? "#111" : "#f3f3f3";
+  el.querySelector(".glow").style.background = css;
+  el.querySelector(".bar").style.background = css;
+  if (mode === "keys" && keymap) {
+    const code = keymap[layer][k.row][k.col], label = kcLabel(code);
+    el.firstChild.nodeValue = label;
+    el.title = `${k.label} → ${kcLong(code)}  (${hex4(code)})`;
+    el.classList.toggle("changed", label !== k.label && code !== TRNS);
+    el.classList.toggle("trans", code === TRNS);
+    el.classList.toggle("sel", bindKey === i);
+  } else {
+    el.firstChild.nodeValue = k.label;
+    el.title = `${k.label} (LED ${k.led})`;
+    el.classList.remove("changed", "trans");
+    el.classList.toggle("sel", selected.has(i));
+  }
+}
+const renderAll = () => {
+  KEYS.forEach((_,i)=>renderKey(i));
+  $("selInfo").textContent = mode === "keys" ? `${LAYER_NAMES[layer] || "Layer " + layer} layer` : `${selected.size} selected`;
+};
+
+function setLed(led, rgb) {
+  colors[led] = rgb.slice();
+  pendingLeds.add(led);
+  markDirty();
+}
+function setKeys(indices, fn) {
+  indices.forEach(i => { setLed(KEYS[i].led, fn(i)); renderKey(i); });
+  scheduleFlush();
+}
+const targetKeys = () => selected.size ? [...selected] : KEYS.map((_,i)=>i);
+
+let dragging = false, dragMode = null;
+function keyAction(i, first) {
+  if (tool === "paint") setKeys([i], () => currentColor());
+  else if (tool === "pick") { setColorInput(rgbToHex(colors[KEYS[i].led])); setTool("paint"); }
+  else if (tool === "select") {
+    if (first) dragMode = selected.has(i) ? "remove" : "add";
+    dragMode === "add" ? selected.add(i) : selected.delete(i);
+    renderKey(i); $("selInfo").textContent = `${selected.size} selected`;
+  }
+}
+kbEl.addEventListener("pointerdown", e => {
+  const el = e.target.closest(".key"); if (!el) return;
+  if (mode === "keys") { bindKey = +el.dataset.i; renderAll(); renderKeyPanel(); return; }
+  dragging = true; kbEl.setPointerCapture(e.pointerId);
+  keyAction(+el.dataset.i, true);
+});
+kbEl.addEventListener("pointermove", e => {
+  if (!dragging) return;
+  const el = document.elementFromPoint(e.clientX, e.clientY)?.closest(".key");
+  if (el && tool !== "pick") keyAction(+el.dataset.i, false);
+});
+window.addEventListener("pointerup", () => { dragging = false; });
+
+function setTool(t) {
+  tool = t;
+  document.querySelectorAll("#tools button").forEach(b => b.classList.toggle("on", b.dataset.tool === t));
+}
+document.querySelectorAll("#tools button").forEach(b => b.onclick = () => setTool(b.dataset.tool));
+
+function setColorInput(hex) { $("color").value = hex; $("hex").value = hex; }
+$("color").oninput = e => { $("hex").value = e.target.value; };
+$("hex").onchange = e => { const v = e.target.value.trim(); if (/^#?[0-9a-f]{3}([0-9a-f]{3})?$/i.test(v)) setColorInput(rgbToHex(hexToRgb(v))); };
+
+const SWATCHES = ["#ffffff","#ff0000","#ff6a00","#ffd000","#7dff00","#00ff6a","#00e5ff","#0066ff","#7a00ff","#ff00c8",
+                  "#ffd9b0","#ff4d6d","#ff9e3d","#fff27a","#b6ff7a","#5cffc1","#7ae8ff","#7aa8ff","#c08cff","#ff8ce1"];
+SWATCHES.forEach(h => { const s=document.createElement("div"); s.className="sw"; s.style.background=h; s.title=h; s.onclick=()=>setColorInput(h); $("swatches").appendChild(s); });
+
+$("btnApplySel").onclick = () => { if (!selected.size) return notify("Select some keys first (Select tool or a group below)."); const c=currentColor(); setKeys([...selected], ()=>c); };
+$("btnFillAll").onclick = () => { const c=currentColor(); setKeys(KEYS.map((_,i)=>i), ()=>c); };
+$("btnOff").onclick = () => setKeys(targetKeys(), () => [0,0,0]);
+$("btnGrad").onclick = () => {
+  const idx = targetKeys(), dir = $("gradDir").value;
+  const a = hexToRgb($("gradA").value), b = hexToRgb($("gradB").value);
+  const pos = i => { const k=KEYS[i]; const cx=k.x+k.w/2, cy=k.y+k.h/2; return dir==="v"?cy:dir==="d"?cx+cy*2:cx; };
+  const ps = idx.map(pos), lo = Math.min(...ps), hi = Math.max(...ps), span = (hi-lo)||1;
+  setKeys(idx, i => { const t=(pos(i)-lo)/span; return dir==="rainbow" ? hsv(t*330,1,1) : lerp(a,b,t); });
+};
+
+const L = k => k.label;
+const GROUPS = {
+  "All": () => true,
+  "F-row": k => k.y===0,
+  "Numbers": k => k.y>1 && k.y<2 && k.x<13,
+  "Letters": k => /^[A-Z]$/.test(L(k)),
+  "Modifiers": k => ["Esc","Tab","Caps","Shift","Ctrl","Win","Alt","Fn","Enter","Bksp","Space"].includes(L(k)) && k.x<15,
+  "Arrows": k => ["↑","↓","←","→"].includes(L(k)),
+  "Nav cluster": k => ["Ins","Home","PgUp","Del","End","PgDn","PrtSc","Cortana","Light"].includes(L(k)),
+  "Numpad": k => k.x>=18.5 && k.y>1,
+  "Macro keys": k => ["F13","F14","F15","F16"].includes(L(k)),
+};
+Object.entries(GROUPS).forEach(([name, fn]) => {
+  const b = document.createElement("button"); b.className = "small"; b.textContent = name;
+  b.onclick = e => { if (!e.shiftKey && !e.ctrlKey) selected.clear(); KEYS.forEach((k,i)=>{ if (fn(k)) selected.add(i); }); setTool("select"); renderAll(); };
+  b.title = "Shift-click to add to the current selection";
+  $("groups").appendChild(b);
+});
+[["Invert", () => { const s=new Set(); KEYS.forEach((_,i)=>{ if(!selected.has(i)) s.add(i); }); selected=s; renderAll(); }],
+ ["Clear", () => { selected.clear(); renderAll(); }]].forEach(([n,fn]) => {
+  const b=document.createElement("button"); b.className="small"; b.textContent=n; b.onclick=fn; $("groups").appendChild(b);
+});
+
+const KC = window.QMK_KEYCODES || {};
+const LAYER_NAMES = ["Mac", "Mac Fn", "Windows", "Windows Fn"];
+const TRNS = 0x0001;
+let mode = "light", keymap = null, layer = 2, layerCount = 4, bindKey = null, kcCat = "Basic";
+const hex4 = c => "0x" + c.toString(16).toUpperCase().padStart(4, "0");
+const kcv = n => KC[n] ?? KC["KC_" + n] ?? KC["QK_" + n];
+
+const KEYCHRON = [["Left Option","LOpt"],["Right Option","ROpt"],["Left Cmd","LCmd"],["Right Cmd","RCmd"],["Mission Control","MCtl"],
+  ["Launchpad","LPad"],["Task View","Task"],["File Explorer","Files"],["Screenshot","Shot"],["Cortana","Cortana"],["Siri","Siri"],
+  ["Bluetooth 1","BT1"],["Bluetooth 2","BT2"],["Bluetooth 3","BT3"],["Battery level","Batt"]];
+const MACRO_KC = 0x7E00 + KEYCHRON.length;
+
+function buildCatalog() {
+  const E = (label, name, short) => ({label, short: short || label, code: typeof name === "number" ? name : kcv(name)});
+  const C = {};
+  C["Basic"] = [
+    ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map(ch => E(ch, "KC_" + ch)),
+    ..."1234567890".split("").map(ch => E(ch, "KC_" + ch)),
+    E("Space","KC_SPACE"), E("Enter","KC_ENTER"), E("Esc","KC_ESCAPE"), E("Backspace","KC_BACKSPACE","Bksp"), E("Tab","KC_TAB"),
+    E("Caps Lock","KC_CAPS_LOCK","Caps"), E("-","KC_MINUS"), E("=","KC_EQUAL"), E("[","KC_LEFT_BRACKET"), E("]","KC_RIGHT_BRACKET"),
+    E("\\","KC_BACKSLASH"), E(";","KC_SEMICOLON"), E("'","KC_QUOTE"), E("`","KC_GRAVE"), E(",","KC_COMMA"), E(".","KC_DOT"), E("/","KC_SLASH"),
+  ];
+  C["Modifiers"] = [E("Left Ctrl","KC_LEFT_CTRL","Ctrl"), E("Left Shift","KC_LEFT_SHIFT","Shift"), E("Left Alt","KC_LEFT_ALT","Alt"), E("Left Win","KC_LEFT_GUI","Win"),
+    E("Right Ctrl","KC_RIGHT_CTRL","RCtrl"), E("Right Shift","KC_RIGHT_SHIFT","RShift"), E("Right Alt","KC_RIGHT_ALT","RAlt"), E("Right Win","KC_RIGHT_GUI","RWin"),
+    E("Menu","KC_APPLICATION","Menu")];
+  C["F-keys"] = Array.from({length:24}, (_, i) => E("F" + (i+1), "KC_F" + (i+1)));
+  C["Navigation"] = [E("↑","KC_UP"), E("↓","KC_DOWN"), E("←","KC_LEFT"), E("→","KC_RIGHT"), E("Home","KC_HOME"), E("End","KC_END"),
+    E("Page Up","KC_PAGE_UP","PgUp"), E("Page Down","KC_PAGE_DOWN","PgDn"), E("Insert","KC_INSERT","Ins"), E("Delete","KC_DELETE","Del"),
+    E("Print Screen","KC_PRINT_SCREEN","PrtSc"), E("Scroll Lock","KC_SCROLL_LOCK","ScrLk"), E("Pause","KC_PAUSE")];
+  C["Numpad"] = [E("Num Lock","KC_NUM_LOCK","Num"), ..."1234567890".split("").map(d => E("Pad " + d, "KC_KP_" + d, d)),
+    E("Pad /","KC_KP_SLASH","/"), E("Pad *","KC_KP_ASTERISK","*"), E("Pad -","KC_KP_MINUS","-"), E("Pad +","KC_KP_PLUS","+"),
+    E("Pad Enter","KC_KP_ENTER","Enter"), E("Pad .","KC_KP_DOT",".")];
+  C["Media"] = [E("Mute","KC_AUDIO_MUTE"), E("Volume up","KC_AUDIO_VOL_UP","Vol+"), E("Volume down","KC_AUDIO_VOL_DOWN","Vol-"),
+    E("Play / pause","KC_MEDIA_PLAY_PAUSE","Play"), E("Next track","KC_MEDIA_NEXT_TRACK","Next"), E("Previous track","KC_MEDIA_PREV_TRACK","Prev"),
+    E("Stop","KC_MEDIA_STOP"), E("Screen brighter","KC_BRIGHTNESS_UP","Bri+"), E("Screen dimmer","KC_BRIGHTNESS_DOWN","Bri-"),
+    E("Calculator","KC_CALCULATOR","Calc"), E("Mail","KC_MAIL"), E("My Computer","KC_MY_COMPUTER","PC"), E("Browser search","KC_WWW_SEARCH","Search"),
+    E("Browser home","KC_WWW_HOME","WWW"), E("Browser back","KC_WWW_BACK","Back"), E("Browser forward","KC_WWW_FORWARD","Fwd"),
+    E("Browser refresh","KC_WWW_REFRESH","Refresh"), E("Sleep","KC_SYSTEM_SLEEP")];
+  C["Mouse"] = [E("Mouse up","MS_UP","M↑"), E("Mouse down","MS_DOWN","M↓"), E("Mouse left","MS_LEFT","M←"), E("Mouse right","MS_RGHT","M→"),
+    E("Left click","MS_BTN1","Click L"), E("Right click","MS_BTN2","Click R"), E("Middle click","MS_BTN3","Click M"),
+    E("Mouse button 4","MS_BTN4","MB4"), E("Mouse button 5","MS_BTN5","MB5"),
+    E("Scroll up","MS_WHLU","Wh↑"), E("Scroll down","MS_WHLD","Wh↓"), E("Scroll left","MS_WHLL","Wh←"), E("Scroll right","MS_WHLR","Wh→")];
+  C["Lighting"] = [E("Lights on/off","UG_TOGG","Light ⏻"), E("Next effect","UG_NEXT","Light ▶"), E("Previous effect","UG_PREV","Light ◀"),
+    E("Brighter","UG_VALU","Light+"), E("Dimmer","UG_VALD","Light-"), E("Hue +","UG_HUEU","Hue+"), E("Hue -","UG_HUED","Hue-"),
+    E("Saturation +","UG_SATU","Sat+"), E("Saturation -","UG_SATD","Sat-"), E("Speed +","UG_SPDU","Spd+"), E("Speed -","UG_SPDD","Spd-")];
+  C["Layers"] = [];
+  for (let l = 0; l < 4; l++) {
+    C["Layers"].push(E(`Hold for ${LAYER_NAMES[l]} layer (MO${l})`, 0x5220 | l, `MO(${l})`),
+                     E(`Toggle ${LAYER_NAMES[l]} layer (TG${l})`, 0x5260 | l, `TG(${l})`),
+                     E(`Switch to ${LAYER_NAMES[l]} layer (TO${l})`, 0x5200 | l, `TO(${l})`));
+  }
+  C["Keychron"] = KEYCHRON.map(([label, short], i) => E(label, 0x7E00 + i, short));
+  C["Macros"] = Array.from({length:4}, (_, i) => E(`Macro ${i+1}` + (macros[i]?.name ? `: ${macros[i].name}` : ""), MACRO_KC + i, `Macro ${i+1}`));
+  C["Special"] = [E("▽ Transparent (use the layer below)","KC_TRANSPARENT","▽"), E("Nothing","KC_NO","✕"),
+    E("Bootloader (flashing)","QK_BOOTLOADER","Boot"), E("Grave / Esc","QK_GRAVE_ESCAPE","`/Esc")];
+  for (const k of Object.keys(C)) C[k] = C[k].filter(e => e.code !== undefined);
+  return C;
+}
+let CATALOG = buildCatalog();
+let REVERSE = new Map();
+function rebuildReverse() {
+  CATALOG = buildCatalog(); REVERSE = new Map();
+  for (const list of Object.values(CATALOG)) for (const e of list) if (!REVERSE.has(e.code)) REVERSE.set(e.code, e);
+}
+rebuildReverse();
+const MOD_NAMES = [[1,"Ctrl"],[2,"Shift"],[4,"Alt"],[8,"Win"]];
+function modPrefix(code) { const m = (code >> 8) & 0x1F; return MOD_NAMES.filter(([b]) => m & b).map(([,n]) => (m & 0x10 ? "R" : "") + n).join("+"); }
+function kcLabel(code) {
+  const e = REVERSE.get(code); if (e) return e.short;
+  if (code >= 0x0100 && code <= 0x1FFF) return modPrefix(code) + "+" + kcLabel(code & 0xFF);
+  if (code >= 0x4000 && code <= 0x4FFF) return `LT${(code >> 8) & 15}(${kcLabel(code & 0xFF)})`;
+  if (code >= 0x2000 && code <= 0x3FFF) return `MT(${kcLabel(code & 0xFF)})`;
+  const name = Object.keys(KC).filter(n => KC[n] === code).sort((a,b) => a.length - b.length)[0];
+  return name ? name.replace(/^(KC|QK)_/, "") : hex4(code);
+}
+function kcLong(code) {
+  const e = REVERSE.get(code); if (e) return e.label;
+  if (code >= 0x0100 && code <= 0x1FFF) return modPrefix(code) + " + " + kcLong(code & 0xFF);
+  return kcLabel(code);
+}
+
+async function loadKeymap() {
+  layerCount = (await hid([VIA.LAYER_COUNT]))[1] || 4;
+  try { layer = (await hid([VIA.KC_DEFAULT_LAYER]))[1]; } catch {}
+  const total = layerCount * ROWS * COLS * 2, bytes = new Uint8Array(total);
+  for (let off = 0; off < total; off += 28) {
+    const n = Math.min(28, total - off);
+    const d = await hid([VIA.GET_BUFFER, off >> 8, off & 255, n]);
+    bytes.set(d.slice(4, 4 + n), off);
+  }
+  keymap = [];
+  for (let l = 0; l < layerCount; l++) {
+    keymap.push([]);
+    for (let r = 0; r < ROWS; r++) {
+      keymap[l].push([]);
+      for (let c = 0; c < COLS; c++) { const o = ((l * ROWS + r) * COLS + c) * 2; keymap[l][r].push((bytes[o] << 8) | bytes[o + 1]); }
+    }
+  }
+  rebuildReverse(); renderLayerTabs(); renderAll(); renderKeyPanel();
+}
+
+function renderLayerTabs() {
+  const box = $("layerTabs"); box.innerHTML = "";
+  for (let l = 0; l < layerCount; l++) {
+    const b = document.createElement("button"); b.className = "small" + (l === layer ? " on" : "");
+    b.textContent = LAYER_NAMES[l] || `Layer ${l}`;
+    b.onclick = () => { layer = l; renderLayerTabs(); renderAll(); renderKeyPanel(); };
+    box.appendChild(b);
+  }
+}
+
+function currentMods() { let m = 0; document.querySelectorAll("#modRow input:checked").forEach(i => m |= +i.dataset.mod); return m; }
+
+function renderKeyPanel() {
+  const info = $("keyInfo");
+  if (!keymap) { info.textContent = device ? "Loading keymap…" : "Connect the keyboard to change key bindings."; $("kcList").innerHTML = ""; return; }
+  if (bindKey === null) info.textContent = `Click a key on the keyboard to change what it does (${LAYER_NAMES[layer]} layer).`;
+  else {
+    const k = KEYS[bindKey], code = keymap[layer][k.row][k.col];
+    info.innerHTML = `<b></b> on the ${LAYER_NAMES[layer] || "layer " + layer} layer does: <b></b>`;
+    info.querySelectorAll("b")[0].textContent = k.label;
+    info.querySelectorAll("b")[1].textContent = `${kcLong(code)} (${hex4(code)})`;
+  }
+  const cats = $("kcCats"); cats.innerHTML = "";
+  Object.keys(CATALOG).forEach(name => {
+    const b = document.createElement("button"); b.className = "small" + (name === kcCat ? " on" : ""); b.textContent = name;
+    b.onclick = () => { kcCat = name; $("kcSearch").value = ""; renderKeyPanel(); };
+    cats.appendChild(b);
+  });
+  const q = $("kcSearch").value.trim().toLowerCase();
+  const list = q ? Object.values(CATALOG).flat().filter(e => e.label.toLowerCase().includes(q) || e.short.toLowerCase().includes(q))
+                 : CATALOG[kcCat] || [];
+  const cur = bindKey === null ? null : keymap[layer][KEYS[bindKey].row][KEYS[bindKey].col];
+  const box = $("kcList"); box.innerHTML = "";
+  const seen = new Set();
+  list.forEach(e => {
+    if (seen.has(e.code)) return; seen.add(e.code);
+    const b = document.createElement("button"); b.textContent = e.label; b.title = hex4(e.code);
+    if (e.code === cur) b.className = "cur";
+    b.onclick = () => bindTo(e.code <= 0xFF ? e.code | (currentMods() << 8) : e.code);
+    box.appendChild(b);
+  });
+  if (!box.children.length) box.innerHTML = `<p class="hint">Nothing matches.</p>`;
+}
+
+async function bindTo(code) {
+  if (bindKey === null) return notify("Click the key you want to change first.");
+  const k = KEYS[bindKey], old = keymap[layer][k.row][k.col];
+  if (old === code) return;
+  if (old >= 0x5220 && old <= 0x523F && !confirm(`${k.label} is your Fn key on this layer. Rebind it anyway? You lose the Fn layer without it, including Fn+Esc for flashing.`)) return;
+  if (old === kcv("QK_BOOTLOADER") && !confirm("This key is the bootloader (flashing) key. Rebind it anyway?")) return;
+  try {
+    await hid([VIA.SET_KEYCODE, layer, k.row, k.col, code >> 8, code & 255]);
+    keymap[layer][k.row][k.col] = code;
+    renderKey(bindKey); renderKeyPanel();
+    setStatus("ok", `${k.label} → ${kcLong(code)}, saved`);
+  } catch (e) { fail(e); }
+}
+
+function setMode(m) {
+  mode = m;
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.mode === m));
+  const keys = m === "keys";
+  kbEl.classList.toggle("keys", keys);
+  $("tools").style.display = keys ? "none" : ""; $("layerTabs").style.display = keys ? "" : "none";
+  $("groupsSection").style.display = keys ? "none" : "";
+  $("keyPanel").style.display = keys ? "" : "none"; $("lightPanel").style.display = keys ? "none" : "";
+  renderAll(); renderKeyPanel();
+  if (keys && device && !keymap) loadKeymap().catch(fail);
+}
+document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => setMode(b.dataset.mode));
+$("kcSearch").oninput = () => renderKeyPanel();
+document.querySelectorAll("#modRow input").forEach(i => i.onchange = () => renderKeyPanel());
+$("kcHexBtn").onclick = () => {
+  const v = $("kcHex").value.trim(), n = parseInt(v, 16);
+  if (!(n >= 0 && n <= 0xFFFF)) return notify("Enter a keycode like 0x0029 (see docs.qmk.fm/keycodes).");
+  bindTo(n);
+};
+$("btnResetKeymap").onclick = async () => {
+  if (!device) return;
+  if (!confirm("Reset every key on every layer back to this firmware's default layout?")) return;
+  try { await hid([VIA.RESET_KEYMAP]); await loadKeymap(); setStatus("ok", "Keymap reset to default"); } catch (e) { fail(e); }
+};
+
+let queue = Promise.resolve();
+let waiter = null;
+function onReport(e) {
+  const data = new Uint8Array(e.data.buffer);
+  if (waiter) { const w = waiter; waiter = null; w(data); }
+}
+function hid(bytes) {
+  const run = async () => {
+    if (!device) throw new Error("not connected");
+    const buf = new Uint8Array(32); buf.set(bytes);
+    const reply = new Promise((res, rej) => {
+      const t = setTimeout(() => { waiter = null; rej(new Error("keyboard did not answer")); }, 1500);
+      waiter = d => { clearTimeout(t); res(d); };
+    });
+    await device.sendReport(0, buf);
+    const d = await reply;
+    if (d[0] === CMD.UNHANDLED) throw new Error("keyboard rejected the command. Is the custom firmware flashed?");
+    return d;
+  };
+  const p = queue.then(run, run);
+  queue = p.catch(() => {});
+  return p;
+}
+const get = (id, ...args) => hid([CMD.GET, 0, id, ...args]);
+const set = (id, ...args) => hid([CMD.SET, 0, id, ...args]);
+
+let flushTimer = null;
+function scheduleFlush() { if (device && !flushTimer) flushTimer = setTimeout(flush, 25); }
+async function flush() {
+  flushTimer = null;
+  if (!device || !pendingLeds.size) return;
+  const leds = [...pendingLeds].sort((a,b)=>a-b); pendingLeds.clear();
+  const runs = [];
+  for (const led of leds) {
+    const r = runs[runs.length-1];
+    if (r && led === r.start + r.count && r.count < 9) r.count++; else runs.push({start:led, count:1});
+  }
+  try {
+    for (const r of runs) {
+      const rgb = []; for (let i=r.start;i<r.start+r.count;i++) rgb.push(...colors[i]);
+      await set(ID.LEDS, r.start, r.count, ...rgb);
+    }
+  } catch (e) { fail(e); }
+}
+
+async function pushAllLeds() { for (let i=0;i<LED_COUNT;i++) pendingLeds.add(i); await flush(); }
+
+async function connect(dev) {
+  try {
+    if (!dev) {
+      const devs = await navigator.hid.requestDevice({filters:[{vendorId:VID, productId:PID, usagePage:0xFF60, usage:0x61}]});
+      dev = devs[0]; if (!dev) return;
+    }
+    if (!dev.opened) await dev.open();
+    device = dev;
+    device.addEventListener("inputreport", onReport);
+    const info = await get(ID.INFO);
+    if (info[3] !== 1) throw new Error(`unknown protocol version ${info[3]}`);
+    setStatus("ok", `Connected: ${dev.productName || "K5 V2"}`);
+    $("btnConnect").textContent = "Reconnect";
+    await loadFromKeyboard(info[5], info[6]);
+    keymap = null; rebuildReverse();
+    if (mode === "keys") await loadKeymap();
+  } catch (e) { device = null; fail(e); }
+}
+
+async function loadFromKeyboard(macroCount = macros.length || 4, paramCount = 4) {
+  for (let s=0; s<LED_COUNT; s+=9) {
+    const n = Math.min(9, LED_COUNT-s);
+    const d = await get(ID.LEDS, s, n);
+    for (let i=0;i<n;i++) colors[s+i] = [d[5+i*3], d[6+i*3], d[7+i*3]];
+  }
+  pendingLeds.clear(); setDirty(false); renderAll();
+  await refreshMode();
+  try { const o = await get(ID.OPTIONS); $("vivid").checked = !(o[3] & 1); $("vivid").disabled = false; }
+  catch { $("vivid").disabled = true; $("vivid").title = "Needs the latest firmware"; }
+  macros = [];
+  for (let m=0; m<macroCount; m++) {
+    const mi = await get(ID.MACRO_INFO, m);
+    const name = new TextDecoder().decode(mi.slice(5, 5+20)).replace(/\0.*$/s, "");
+    const params = [];
+    for (let p=0; p<paramCount; p++) { const d = await get(ID.PARAM, m, p); params.push(d[5] | (d[6]<<8)); }
+    const st = await get(ID.MACRO, m);
+    let look = null, names = null;
+    try { const d = await get(ID.LOOK, m); look = {color:[d[4], d[5], d[6]], style:d[7]}; } catch {}
+    try {
+      names = [];
+      for (let p=0; p<paramCount; p++) { const d = await get(ID.PARAM_NAME, m, p); names.push(new TextDecoder().decode(d.slice(5, 30)).replace(/\0.*$/s, "")); }
+    } catch { names = null; }
+    macros.push({index:m, mode:mi[4], name, params, active:!!st[4], look, names});
+  }
+  renderMacros();
+  $("btnRevert").disabled = false;
+}
+
+async function refreshMode() {
+  const d = await get(ID.MODE);
+  const isPerKey = d[3], enabled = d[4], val = d[5];
+  $("bright").disabled = false; $("bright").value = val; $("brightVal").textContent = Math.round(val/2.55)+"%";
+  if (!isPerKey || !enabled) {
+    notify(!enabled ? "Backlight is switched off on the keyboard." : "The keyboard is on a different lighting effect.",
+           "Show per-key colours", async () => { await set(ID.MODE, 1); hideNotice(); refreshMode(); });
+  } else hideNotice();
+}
+
+async function save() {
+  if (!device) return;
+  try {
+    await flush();
+    await hid([CMD.SAVE, 0, 0]);
+    setDirty(false);
+    setStatus("ok", "Saved to keyboard");
+    setTimeout(() => device && setStatus("ok", `Connected: ${device.productName || "K5 V2"}`), 2500);
+  } catch (e) { fail(e); }
+}
+
+function renderMacros() {
+  const box = $("macros"); box.innerHTML = "";
+  macros.forEach(m => {
+    const hints = m.names || [];
+    const card = document.createElement("div"); card.className = "macro";
+    const head = document.createElement("div"); head.className = "head";
+    head.innerHTML = `<span class="name"></span><span class="mode">${MODES[m.mode] || "?"}</span>`;
+    head.querySelector(".name").textContent = `${m.index+1}. ${m.name || "(unnamed)"}`;
+    if (m.mode !== 0) {
+      const b = document.createElement("button"); b.className = "small state" + (m.active ? " running" : "");
+      b.textContent = m.active ? "Stop" : "Start";
+      b.onclick = async () => { try { await set(ID.MACRO, m.index, m.active ? 0 : 1); m.active = !!(await get(ID.MACRO, m.index))[4]; renderMacros(); } catch(e){ fail(e); } };
+      head.appendChild(b);
+    } else {
+      const b = document.createElement("button"); b.className = "small state"; b.textContent = "Run";
+      b.title = "Runs it now, as if you pressed the key";
+      b.onclick = () => set(ID.MACRO, m.index, 1).catch(fail);
+      head.appendChild(b);
+    }
+    card.appendChild(head);
+    if (m.look && m.mode !== 0) {
+      const look = document.createElement("div"); look.className = "look";
+      look.innerHTML = `<span>On colour</span><input type="color"><select>${STYLES.map((s,i)=>`<option value="${i}">${s}</option>`).join("")}</select>`;
+      const [ci, sel] = [look.querySelector("input"), look.querySelector("select")];
+      ci.value = rgbToHex(m.look.color); sel.value = m.look.style; ci.disabled = m.look.style === 2;
+      const send = async () => {
+        m.look = {color: hexToRgb(ci.value), style: +sel.value}; ci.disabled = m.look.style === 2;
+        try { await set(ID.LOOK, m.index, ...m.look.color, m.look.style); markDirty(); } catch(e){ fail(e); }
+      };
+      ci.oninput = send; sel.onchange = send;
+      card.appendChild(look);
+    }
+    const grid = document.createElement("div"); grid.className = "params";
+    const shown = m.names ? m.names.filter(Boolean).length : 0;
+    m.params.forEach((v, p) => {
+      if (m.names && !m.names[p]) return;
+      const lab = document.createElement("label");
+      lab.textContent = hints[p] || `Setting ${p+1}`;
+      const inp = document.createElement("input"); inp.type = "number"; inp.min = 0; inp.max = 65535; inp.value = v;
+      inp.onchange = async () => {
+        const n = Math.max(0, Math.min(65535, Math.round(+inp.value || 0))); inp.value = n;
+        try { await set(ID.PARAM, m.index, p, n & 255, n >> 8); m.params[p] = n; markDirty(); } catch(e){ fail(e); }
+      };
+      lab.appendChild(inp); grid.appendChild(lab);
+    });
+    if (!shown && !m.names) {
+      const h = document.createElement("p"); h.className = "hint"; h.style.gridColumn = "1/-1";
+      h.textContent = "Read in my_macros.c with macro_param(ctx, n).";
+      grid.appendChild(h);
+    }
+    card.appendChild(grid);
+    box.appendChild(card);
+  });
+}
+setInterval(async () => {
+  if (!device || !macros.length || document.hidden) return;
+  try {
+    let changed = false;
+    for (const m of macros) if (m.mode !== 0) { const a = !!(await get(ID.MACRO, m.index))[4]; if (a !== m.active) { m.active = a; changed = true; } }
+    if (changed) renderMacros();
+  } catch {}
+}, 1500);
+
+let brightTimer = null;
+$("bright").oninput = e => {
+  $("brightVal").textContent = Math.round(e.target.value/2.55)+"%";
+  clearTimeout(brightTimer);
+  brightTimer = setTimeout(() => set(ID.BRIGHT, +e.target.value).catch(fail), 60);
+};
+
+$("vivid").onchange = e => set(ID.OPTIONS, e.target.checked ? 0 : 1).then(markDirty).catch(fail);
+
+$("btnExport").onclick = () => {
+  const blob = new Blob([JSON.stringify({type:"k5v2-perkey", version:1, colors:colors.map(rgbToHex),
+    macroParams: macros.map(m => m.params), macroLooks: macros.map(m => m.look)}, null, 1)], {type:"application/json"});
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "k5-rgb-profile.json"; a.click();
+};
+$("btnImport").onclick = () => $("fileIn").click();
+$("fileIn").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return; e.target.value = "";
+  try {
+    const p = JSON.parse(await f.text());
+    if (p.type !== "k5v2-perkey" || p.colors?.length !== LED_COUNT) throw new Error("not a K5 profile file");
+    colors = p.colors.map(hexToRgb); renderAll(); markDirty();
+    if (device) {
+      await pushAllLeds();
+      if (Array.isArray(p.macroLooks)) for (const [m, lk] of p.macroLooks.entries()) if (lk && macros[m]) { await set(ID.LOOK, m, ...lk.color, lk.style); macros[m].look = lk; }
+      if (Array.isArray(p.macroParams)) for (const [m, ps] of p.macroParams.entries()) if (macros[m]) for (const [i, v] of ps.entries()) { await set(ID.PARAM, m, i, v & 255, v >> 8); macros[m].params[i] = v; }
+      renderMacros();
+    }
+  } catch (err) { fail(err); }
+};
+
+function setStatus(kind, text) { $("status").className = "status " + (kind||""); $("statusText").textContent = text; }
+function markDirty() { setDirty(true); }
+function setDirty(v) { dirty = v; $("dirty").classList.toggle("show", v && !!device); $("btnSave").disabled = !device || !v; }
+function notify(text, btnText, btnFn, isErr) {
+  $("notice").className = "notice show" + (isErr ? " err" : ""); $("noticeText").textContent = text;
+  const b = $("noticeBtn"); b.style.display = btnText ? "" : "none"; b.textContent = btnText || ""; b.onclick = btnFn || null;
+}
+function hideNotice() { $("notice").className = "notice"; }
+function fail(e) { console.error(e); setStatus("err", "Error"); notify(String(e.message || e), null, null, true); }
+
+$("btnConnect").onclick = () => connect();
+$("btnSave").onclick = save;
+$("btnRevert").onclick = () => loadFromKeyboard().catch(fail);
+window.addEventListener("keydown", e => {
+  if (e.target.matches("input")) return;
+  if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); save(); }
+  else if (mode !== "keys" && (e.ctrlKey||e.metaKey) && e.key.toLowerCase() === "a") { e.preventDefault(); KEYS.forEach((_,i)=>selected.add(i)); renderAll(); }
+  else if (e.key === "Escape") { selected.clear(); renderAll(); }
+  else if (mode === "keys") return;
+  else if (e.key === "p") setTool("paint"); else if (e.key === "s") setTool("select"); else if (e.key === "i") setTool("pick");
+});
+window.addEventListener("beforeunload", e => { if (dirty && device) { e.preventDefault(); e.returnValue = ""; } });
+
+buildKeyboard(); renderAll();
+if (!("hid" in navigator)) {
+  notify("This browser has no WebHID. Open this page in Chrome or Edge.", null, null, true);
+  $("btnConnect").disabled = true;
+} else {
+  navigator.hid.addEventListener("disconnect", e => { if (e.device === device) { device = null; setStatus("err", "Keyboard unplugged"); setDirty(dirty); } });
+  navigator.hid.getDevices().then(ds => {
+    const d = ds.find(d => d.vendorId === VID && d.productId === PID && d.collections.some(c => c.usagePage === 0xFF60));
+    if (d) connect(d);
+  });
+}
+</script>
+</body>
+</html>
